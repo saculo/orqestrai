@@ -1,7 +1,11 @@
 # Testing
 
 - Run: `bun test` from the repository root. Every CLI test runs the real `orq` command as a
-  process (`test/orq.ts`: from source, or `ORQ_BIN`).
+  process (`test/orq.ts`: from source, or `ORQ_BIN`). The whole suite takes 8 to 18 minutes
+  on the 1-CPU machine (T-0016: 464 s, then 1052 s): run it in the background.
+- **`orq show` output:** it prints the task's fields (title, branch) above its events, so a
+  test that matches a word anywhere in it can pass on the title. Match the whole event line
+  (`/^.*\brequest +<detail>$/m`, `test/set-request.test.ts`).
 - **Timeouts are not failures.** On a loaded 1-CPU machine, a varying set of CLI tests (most
   often those that run several `orq` processes, such as `orq new` then `orq start`) hit bun's
   5000 ms default, on main too.
