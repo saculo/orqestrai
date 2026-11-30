@@ -80,6 +80,7 @@ const db = Layer.effect(
       links: (id) => call(tasks.links({ params: { id } })),
       findLink: (kind, ref) => call(tasks.findLink({ query: { kind, ref } })),
       setType: (id, playbook) => call(tasks.setPlaybook({ params: { id }, payload: { playbook } })),
+      setRequest: (id, request) => call(tasks.setRequest({ params: { id }, payload: { request } })),
       now: (id) => call(tasks.now({ params: { id } })),
       fileSums: (id) => call(tasks.fileSums({ params: { id } })),
       putFiles: (id, put, keep) => call(tasks.putFiles({ params: { id }, payload: { put, keep } })),

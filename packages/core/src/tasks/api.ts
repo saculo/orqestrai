@@ -54,6 +54,11 @@ export class TasksApi extends HttpApiGroup.make("tasks").add(
     payload: Schema.Struct({ playbook: TaskType }),
     error: OrqError,
   }),
+  HttpApiEndpoint.post("setRequest", "/tasks/:id/request", {
+    params: id,
+    payload: Schema.Struct({ request: Schema.String }),
+    error: OrqError,
+  }),
   HttpApiEndpoint.get("now", "/tasks/:id/now", { params: id, success: TaskNow, error: OrqError }),
   HttpApiEndpoint.get("fileSums", "/tasks/:id/sums", { params: id, success: Schema.Array(FileSum), error: OrqError }),
   // the contents travel as base64 in JSON

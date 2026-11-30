@@ -33,6 +33,9 @@ export class TaskStore extends Context.Service<
     /** The task linked to this outside reference, if any (the newest, if several). */
     readonly findLink: (kind: string, ref: string) => Effect.Effect<string | null, OrqError>
     /** Records the task's type: the playbook it runs. */
+    /** Replaces a not started task's request: its title, branch and stored REQUEST.md body (the front matter stays).
+     * Fails when the task is started: the request is then the worktree's REQUEST.md. */
+    readonly setRequest: (id: string, request: string) => Effect.Effect<void, OrqError>
     readonly setType: (id: string, type: string) => Effect.Effect<void, OrqError>
     /** The task's files the database has a copy of, with their SHA-256. */
     readonly fileSums: (id: string) => Effect.Effect<ReadonlyArray<FileSum>, OrqError>

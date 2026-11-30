@@ -1,6 +1,7 @@
 // TaskStore on SQLite: the index of tasks (sqlite.ts). Content lives in Markdown and git; the database
 // keeps the index, and a copy of each task's files for the dashboard (putFiles).
-import { Effect, Layer } from "effect"
+import { join } from "node:path"
+import { DateTime, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
 import {
   FileSum,
@@ -101,6 +102,27 @@ export const SqliteTaskStore = Layer.effect(
         yield* addEvent(id, "type", type)
       }).pipe(sql.withTransaction, asOrqError("set type"))
 
+    const setRequest = (id: string, request: string) =>
+      Effect.gen(function* () {
+        yield* lockTask(id)
+        const branch = `orq/${id}-${slugify(request)}`
+        const changed = yield* sql`UPDATE tasks SET title = ${request}, branch = ${branch}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ')
+            WHERE id = ${id} AND worktree IS NULL RETURNING id`
+        if (changed.length === 0) {
+          const [row] = yield* sql<{ worktree: string | null }>`SELECT worktree FROM tasks WHERE id = ${id}`
+          const file = join(row?.worktree ?? "", ".orqestrai", "tasks", id, "REQUEST.md")
+          return yield* new OrqError({ message: `${id} is started; edit its request in ${file}` })
+        }
+        const [stored] = yield* sql<{ content: Uint8Array }>`SELECT content FROM task_files WHERE task_id = ${id} AND path = 'REQUEST.md'`
+        const created = DateTime.formatIso(yield* DateTime.now)
+        const front = /^---\n[\s\S]*?\n---\n/.exec(stored ? new TextDecoder().decode(stored.content) : "")?.[0]
+        const content = new TextEncoder().encode(`${front ?? `---\nid: ${id}\ncreated: ${created}\n---\n`}\n${request}\n`)
+        yield* sql`INSERT INTO task_files ${sql.insert({ task_id: id, path: "REQUEST.md", sha256: sha256(content), content })}
+                   ON CONFLICT (task_id, path) DO UPDATE SET sha256 = excluded.sha256, content = excluded.content,
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ')`
+        yield* addEvent(id, "request", `${branch}: ${request}`)
+      }).pipe(sql.withTransaction, asOrqError("set request"))
+
     const link = (id: string, kind: string, ref: string, role: LinkRole) =>
       Effect.gen(function* () {
         yield* lockTask(id)
@@ -154,6 +176,7 @@ export const SqliteTaskStore = Layer.effect(
           asOrqError("find link"),
         ),
       setType,
+      setRequest,
       fileSums: (id) =>
         sql`SELECT path, sha256 FROM task_files WHERE task_id = ${id} ORDER BY path`.pipe(
           Effect.flatMap(rows(FileSum)),
