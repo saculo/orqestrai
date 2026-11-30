@@ -48,7 +48,16 @@ it yourself: `orq new --playbook <name>`. A task that turns out to be of another
 stops and asks before it switches. A new playbook is one new skill; it reuses the step
 skills, and steps are the ones in `packages/core/src/tasks/domain.ts`.
 
-There is one playbook now, **feature**, the flow below.
+There are two playbooks: **feature** (the default when no other fits), the flow below, and
+**research** (`playbook-research`, step skill `research`) for a research task: a task that
+answers a question with evidence and a recommendation and changes no product code. Its
+flow is triage ⇄ you ─⛩─▶ research ─▶ ship ─⛩ you merge. Triage asks one round of scope
+questions and `BRIEF.md` approved is the only gate. Research writes the report at
+`docs/research/<topic>.md`: the answer, an evidence table and the recommendation. Each
+claim says how it was proven (a docs link, a re-runnable command with its output, or
+`file:line`); an unproven claim is marked "not proven"; long outputs go to the task
+folder's `evidence/`. Ship opens the PR with the report and the task files. A research task
+has no `RESEARCH.md`, `SPEC.md`, `VERIFY.md` or `LEARN.md`.
 
 ```
 triage ⇄ you ─⛩─▶ plan ⇄ you ─⛩─▶ impl ─▶ verify ─▶ learn ─▶ ship ─⛩ you merge
@@ -62,6 +71,7 @@ answer in the session (the Herdr app or `hc attach`).
 | Step   | Runs as                      | Model  | Reads                         | Writes                    |
 |--------|------------------------------|--------|-------------------------------|---------------------------|
 | triage | task session (interactive)   | Opus   | request, code, ADRs, glossary | `RESEARCH.md`, `BRIEF.md` |
+| research | task session (research playbook) | Opus | `BRIEF.md`, code, docs, commands | `docs/research/<topic>.md`, `evidence/` |
 | plan   | task session (interactive)   | Opus   | `BRIEF.md`, `RESEARCH.md`, code, ADRs | `SPEC.md`         |
 | impl   | subagent per task, in waves  | Sonnet | `SPEC.md`, code               | code + UT/IT/contract tests |
 | verify | 2 subagents in parallel      | Sonnet + Opus | see §3.4               | `VERIFY.md`, e2e tests    |
@@ -73,6 +83,8 @@ answer in the session (the Herdr app or `hc attach`).
 | Transition         | Default                                   |
 |--------------------|-------------------------------------------|
 | triage → plan      | wait: you approve `BRIEF.md`              |
+| triage → research  | wait: you approve `BRIEF.md` (research playbook) |
+| research → ship    | auto (research playbook)                  |
 | plan → impl        | wait: you approve `SPEC.md` (the gate)    |
 | impl → verify      | auto                                      |
 | verify → impl      | auto, max 3 rounds, then escalate         |
@@ -498,6 +510,7 @@ Skills and agents are named `orq:<name>` (`/orq:task`); the folder name is the n
 | `orq new [--playbook <name>] [--origin <kind>:<ref>] "<request>"` | adds a backlog task (TODO, no worktree, branch or session); the origin linked; prints `orq start <id>` |
 | `orq start <id>`           | starts a backlog task: fetches `origin <base>`, branches from `origin/<base>` (the local base without an origin), writes `REQUEST.md`, opens the session. A started task fails and points to `orq resume` |
 | `orq resume <id>`          | starts the task's session again if it is not running (after a restart) |
+| `orq set-request <id> "<request>"` | replaces a backlog task's request: its title, its branch name and its stored `REQUEST.md` body; the front matter stays. A started task is refused; the error names the worktree's `REQUEST.md` to edit instead |
 | `orq set-state <id> <step> <status> [--note <text>] [--playbook <name>]` | updates the task row, adds an event; a waiting note is the whole message |
 | `orq show <id>`            | one task, its links and its last events                     |
 | `orq create-artifact <id> <NAME>` | a task file from `templates/`                        |

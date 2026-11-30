@@ -1,8 +1,9 @@
 # orqestrai
 
 An orchestrated software factory with human gates. Each task runs a playbook, chosen by
-the agent or by you; the one playbook now, feature, is triage → plan → impl → verify →
-learn → ship. The design is in [DESIGN.md](DESIGN.md).
+the agent or by you; two playbooks: feature (the default), triage → plan → impl → verify →
+learn → ship, and research (a task that answers a question with evidence and a
+recommendation, no product code), triage → research → ship. The design is in [DESIGN.md](DESIGN.md).
 
 ## What you need
 
@@ -93,7 +94,8 @@ In a project's git repository:
 
 ```bash
 orq new "what you want"                 # adds a task to the backlog; prints its id
-orq new --playbook feature "…"          # the same, with the playbook chosen by you
+orq new --playbook feature "…"          # the same, with the playbook chosen by you (feature or research)
+orq set-request T-0001 "…"              # replaces a backlog task's request (a started task: edit its worktree's REQUEST.md)
 orq new --origin jira:APP-12 "…"        # linked to what it comes from, <kind>:<ref>
 orq start T-0001                        # branch, worktree, session running /orq:task <id>
 orq ls                                  # all tasks
@@ -281,7 +283,7 @@ bin/orq                  runs the CLI from a checkout
 test/                    CLI, server, guard and plugin tests (bun test)
 plugin/                  the Claude Code plugin `orq`:
   skills/workflow/       task (the base: playbook, records, gates), playbook-feature,
-                         triage, plan, impl, verify, learn, ship (steps), grill
+                         playbook-research, triage, research, plan, impl, verify, learn, ship (steps), grill
                          (how they ask questions), git (branch, staging, commit, push)
   skills/modeling/       problem-class, consistency-unit, context-distilling: tools that
                          plan and grill load on signals
