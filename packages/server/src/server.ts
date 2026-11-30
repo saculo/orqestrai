@@ -1,9 +1,10 @@
-// orq-server: the one process that opens the state file when the CLI runs on other machines.
-// The CLI calls its HTTP API (core's api.ts) with ORQ_SERVER set. It listens on a Unix socket, a
-// TCP port, or both; it serves the dashboard at / too. The handlers only touch the database;
+// orq-server: the one process that opens the state file. The CLI calls its HTTP API (core's
+// api.ts). It listens on a Unix socket, a TCP port, or both (with neither flag: <data>/orq.sock);
+// it serves the dashboard at / too. The handlers only touch the database;
 // the server never runs a command.
-import { resolve } from "node:path"
+import { join, resolve } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
+import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { OrqApi } from "@orqestrai/core/tasks/api.ts"
 import { OrqError } from "@orqestrai/core/tasks/domain.ts"
 import { Direct } from "@orqestrai/core/tasks/state.ts"
@@ -80,18 +81,19 @@ export const server = Command.make(
     ),
   },
   ({ socket, port, host, triggerPort }) => {
-    // both at once: the sessions on the socket, a browser (the dashboard) on the port
-    const listens: Array<Listen> = [
-      ...Option.toArray(Option.map(socket, (unix) => ({ unix: resolve(unix) }))),
-      ...Option.toArray(Option.map(port, (port) => ({ host, port }))),
-    ]
-    if (listens.length === 0) return Effect.fail(new OrqError({ message: "orq-server needs --socket <path>, --port <n> or both" }))
     const token = process.env.ORQ_TRIGGER_TOKEN ?? ""
     if (Option.isSome(triggerPort) && token === "")
       return Effect.fail(new OrqError({ message: "orq-server --trigger-port needs ORQ_TRIGGER_TOKEN" }))
     const triggers = Option.toArray(Option.map(triggerPort, (p) => serveTrigger(host, p, token)))
     return Effect.gen(function* () {
       yield* TaskStore // opens the state file while relative paths still mean what they meant
+      const { home } = yield* OrqConfig
+      // both at once: the sessions on the socket, a browser (the dashboard) on the port
+      const given: Array<Listen> = [
+        ...Option.toArray(Option.map(socket, (unix) => ({ unix: resolve(unix) }))),
+        ...Option.toArray(Option.map(port, (port) => ({ host, port }))),
+      ]
+      const listens: Array<Listen> = given.length === 0 ? [{ unix: join(home, "orq.sock") }] : given
       enterPageDir()
       yield* Effect.all(
         [...listens.map(serveApi), ...triggers].map((l) => Layer.launch(l)),

@@ -55,6 +55,19 @@ const watch = (extra: Record<string, string | undefined> = {}) => {
   return p
 }
 
+/** Waits until `orq watch` says it is watching, that is, it has opened the start stream. */
+const connected = async (p: ReturnType<typeof watch>) => {
+  const reader = (p.stdout as ReadableStream<Uint8Array>).getReader()
+  const text = new TextDecoder()
+  let said = ""
+  while (!said.includes("watching ")) {
+    const chunk = await reader.read()
+    if (chunk.done) throw new Error("orq watch ended before it connected")
+    said += text.decode(chunk.value)
+  }
+  reader.releaseLock()
+}
+
 const orq = (args: string[], extra: Record<string, string | undefined> = {}) => {
   const p = Bun.spawnSync([...ORQ, ...args], { cwd: checkout, env: env(extra), stdout: "pipe", stderr: "pipe" })
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
@@ -139,7 +152,7 @@ describe("orq watch", () => {
 
   test("watch reconnects after the server is stopped and started again", async () => {
     const w = watch()
-    await Bun.sleep(1000)
+    await connected(w)
     server?.kill()
     await server?.exited
     await boot()
@@ -157,9 +170,15 @@ describe("orq watch", () => {
     expect(hcRuns()).toHaveLength(2)
   }, 120000)
 
-  test("without ORQ_SERVER it fails with a message", () => {
-    const p = Bun.spawnSync([...ORQ, "watch"], { cwd: checkout, env: env({ ORQ_SERVER: undefined }), stdout: "pipe", stderr: "pipe" })
+  test("without ORQ_SERVER it looks at <data>/orq.sock and, with no orq-server there, fails with a message", () => {
+    const data = join(dir, "no-server-data")
+    const p = Bun.spawnSync([...ORQ, "watch"], {
+      cwd: checkout,
+      env: env({ ORQ_SERVER: undefined, ORQ_DATA: data }),
+      stdout: "pipe",
+      stderr: "pipe",
+    })
     expect(p.exitCode).not.toBe(0)
-    expect(p.stderr.toString()).toContain("orq watch needs a server")
+    expect(p.stderr.toString()).toContain(`no orq-server at ${join(data, "orq.sock")}; start it: orq-server`)
   })
 })

@@ -93,8 +93,9 @@ describe("orq with ORQ_SERVER", () => {
 
   test("a server that is not running is a clear error", () => {
     server.kill()
-    const r = orq(["ls"], { ORQ_SERVER: join(dir, "nothing.sock") })
+    const nothing = join(dir, "nothing.sock")
+    const r = orq(["ls"], { ORQ_SERVER: nothing })
     expect(r.code).toBe(1)
-    expect(r.err).toStartWith("orq: orq server: ")
+    expect(r.err).toContain(`orq: no orq-server at ${nothing}; start it: orq-server`)
   })
 })

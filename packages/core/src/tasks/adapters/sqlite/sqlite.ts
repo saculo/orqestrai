@@ -1,6 +1,6 @@
 // The SQLite file that holds orq's state: tasks, events, links and a copy of the task files, in $ORQ_DATA/state.db.
-// Without a server each orq run opens it; with one, only `orq serve` does and its clients set
-// ORQ_SERVER. Transactions take the write lock (BEGIN IMMEDIATE), so parallel runs wait their turn.
+// Only orq-server opens it; the CLI reaches it through the server (tasks/client.ts).
+// Transactions take the write lock (BEGIN IMMEDIATE), so parallel runs wait their turn.
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { SqliteClient } from "@effect/sql-sqlite-bun"

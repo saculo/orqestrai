@@ -18,7 +18,9 @@ const settings = Config.all({
   addDirs: Config.String("ORQ_ADD_DIRS").pipe(Config.withDefault("")),
   /** model for the interactive task session */
   model: Config.String("ORQ_MODEL").pipe(Config.withDefault("opus")),
-})
+  /** orq-server's Unix socket path or URL (the settings file's `server`); default <data>/orq.sock */
+  server: Config.String("ORQ_SERVER").pipe(Config.option),
+}).pipe(Config.map(({ server, ...rest }) => ({ ...rest, server: server._tag === "Some" ? server.value : join(rest.home, "orq.sock") })))
 
 export class OrqConfig extends Context.Service<OrqConfig, Config.Success<typeof settings>>()("orq/Config") {
   static readonly layer = Layer.effect(OrqConfig, settings)
