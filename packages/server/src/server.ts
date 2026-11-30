@@ -4,10 +4,10 @@
 // the server never runs a command.
 import { resolve } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
-import { OrqApi } from "@orqestrai/core/api.ts"
-import { Db } from "@orqestrai/core/db.ts"
-import { OrqError } from "@orqestrai/core/domain.ts"
-import { Direct } from "@orqestrai/core/state.ts"
+import { OrqApi } from "@orqestrai/core/tasks/api.ts"
+import { OrqError } from "@orqestrai/core/tasks/domain.ts"
+import { Direct } from "@orqestrai/core/tasks/state.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect, Layer, Option } from "effect"
 import { Command, Flag } from "effect/cli"
 import { HttpRouter } from "effect/http"
@@ -20,7 +20,7 @@ const tasks = HttpApiBuilder.group(
   OrqApi,
   "tasks",
   Effect.fnUntraced(function* (handlers) {
-    const db = yield* Db
+    const db = yield* TaskStore
     const add = addIssue(db, yield* Starts)
     return handlers.handleAll({
       create: ({ payload }) => db.create(payload),
@@ -91,7 +91,7 @@ export const server = Command.make(
       return Effect.fail(new OrqError({ message: "orq-server --trigger-port needs ORQ_TRIGGER_TOKEN" }))
     const triggers = Option.toArray(Option.map(triggerPort, (p) => serveTrigger(host, p, token)))
     return Effect.gen(function* () {
-      yield* Db // opens the state file while relative paths still mean what they meant
+      yield* TaskStore // opens the state file while relative paths still mean what they meant
       enterPageDir()
       yield* Effect.all(
         [...listens.map(serveApi), ...triggers].map((l) => Layer.launch(l)),

@@ -1,4 +1,4 @@
-// Tasks that are not started: `worktree` may be NULL until `orq start` records it (Db.start).
+// Tasks that are not started: `worktree` may be NULL until `orq start` records it (TaskStore.start).
 // SQLite cannot drop NOT NULL, so the table is rebuilt (SQLite's own 12-step way). The foreign keys
 // of events, task_links and task_files name `tasks`, so they stay as they are; sqlite.ts turns
 // foreign key checks on only after the migrations, so the drop deletes nothing in them.

@@ -3,7 +3,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { OrqError } from "@orqestrai/core/domain.ts"
+import { OrqError } from "@orqestrai/core/tasks/domain.ts"
 import { Effect } from "effect"
 
 export type Automation = { file: string; labels: ReadonlyArray<string>; template: string }

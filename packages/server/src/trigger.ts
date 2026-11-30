@@ -2,7 +2,8 @@
 // Action posts an issue there with the bearer token (ORQ_TRIGGER_TOKEN); the server adds one
 // backlog task per issue. It only touches the database; it never runs a command.
 import { createHash, timingSafeEqual } from "node:crypto"
-import { Db, githubIssueProblem } from "@orqestrai/core/db.ts"
+import { githubIssueProblem } from "@orqestrai/core/tasks/rules.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect, Layer, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { addIssue, Starts } from "./starts.ts"
@@ -23,7 +24,7 @@ const bearer = (token: string) => (header: string | undefined) => {
 export const trigger = (token: string) =>
   Layer.unwrap(
     Effect.gen(function* () {
-      const db = yield* Db
+      const db = yield* TaskStore
       const add = addIssue(db, yield* Starts)
       const allowed = bearer(token)
       return HttpRouter.add(

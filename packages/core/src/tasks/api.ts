@@ -1,6 +1,6 @@
 // The HTTP API of `orq serve`: orq's state, for clients that have no database password. Shared by
 // the server (src/server.ts) and the client (src/remote.ts), so the two cannot disagree on a field.
-// It mirrors the Db service one to one; a remote client is just another implementation.
+// It mirrors the TaskStore service one to one; a remote client is just another implementation.
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 import { FileSum, LinkRole, NewTask, OrqError, Status, Step, Task, TaskEvent, TaskLink, TaskNow, TaskType } from "./domain.ts"

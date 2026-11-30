@@ -1,7 +1,7 @@
 // `orq watch`: keeps the server's start stream (GET /starts, Server-Sent Events) open and starts
 // each task it names, one at a time, as `orq start` does. The server sends the waiting tasks at
 // connect and each new one after; a stream that ends or goes quiet is opened again.
-import { OrqError } from "@orqestrai/core/domain.ts"
+import { OrqError } from "@orqestrai/core/tasks/domain.ts"
 import { Config, Console, Duration, Effect } from "effect"
 import { Command } from "effect/cli"
 import { startTask } from "./task.ts"

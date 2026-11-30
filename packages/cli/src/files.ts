@@ -4,8 +4,8 @@
 import { createHash } from "node:crypto"
 import { closeSync, constants, existsSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync } from "node:fs"
 import { join, relative, sep } from "node:path"
-import { Db } from "@orqestrai/core/db.ts"
-import { isTaskFilePath, MAX_FILE_BYTES, MAX_IMAGES, OrqError, TASK_FILES, type Task } from "@orqestrai/core/domain.ts"
+import { isTaskFilePath, MAX_FILE_BYTES, MAX_IMAGES, OrqError, TASK_FILES, type Task } from "@orqestrai/core/tasks/domain.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Cause, Effect } from "effect"
 
 /** One request carries at most this much (before base64); more goes in the next one. */
@@ -67,11 +67,11 @@ const sha256 = (content: Uint8Array) => createHash("sha256").update(content).dig
 
 /** Sends the task's files that the server does not have as they are, and lets it forget the
  * ones that are gone. Nothing to do when the worktree is not on this machine. */
-export const syncFiles = (task: Task): Effect.Effect<number, OrqError, Db> =>
+export const syncFiles = (task: Task): Effect.Effect<number, OrqError, TaskStore> =>
   Effect.gen(function* () {
     const local = yield* readTaskFolder(task)
     if (local === null) return 0
-    const db = yield* Db
+    const db = yield* TaskStore
     const have = new Map((yield* db.fileSums(task.id)).map((f) => [f.path, f.sha256]))
     const paths = local.map((f) => f.path)
     const changed = local.filter((f) => have.get(f.path) !== sha256(f.content))

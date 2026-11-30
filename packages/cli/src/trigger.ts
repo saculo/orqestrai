@@ -2,7 +2,7 @@
 // the rendered request, the repo and the issue go to orq-server's trigger port; it prints the task id.
 
 import { readFileSync } from "node:fs"
-import { OrqError } from "@orqestrai/core/domain.ts"
+import { OrqError } from "@orqestrai/core/tasks/domain.ts"
 import { Config, Console, Effect, Schema } from "effect"
 import { Command } from "effect/cli"
 import { findAutomation, render } from "./automations.ts"

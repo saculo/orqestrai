@@ -28,7 +28,7 @@ export const Task = Schema.Struct({
   repo: Schema.String,
   title: Schema.String,
   branch: Schema.String,
-  /** null until the task is started (Db.start) */
+  /** null until the task is started (TaskStore.start) */
   worktree: Schema.NullOr(Schema.String),
   step: Step,
   status: Status,

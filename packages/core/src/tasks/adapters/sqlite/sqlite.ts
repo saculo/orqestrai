@@ -8,14 +8,14 @@ import { Context, Effect, Layer, Schema } from "effect"
 import * as Reactivity from "effect/reactivity/Reactivity"
 import * as Migrator from "effect/sql/Migrator"
 import { SqlClient } from "effect/sql/SqlClient"
-import { OrqConfig } from "./config.ts"
-import { OrqError } from "./domain.ts"
+import { OrqConfig } from "../../../config/config.ts"
+import { OrqError } from "../../domain.ts"
 import init from "./migrations/0001_init.ts"
 import files from "./migrations/0002_files.ts"
 import source from "./migrations/0003_source.ts"
 import backlog from "./migrations/0004_backlog.ts"
 
-/** Every migration, in order. A schema change is a new file in src/migrations/ and a line here. */
+/** Every migration, in order. A schema change is a new file in tasks/adapters/sqlite/migrations/ and a line here. */
 const MIGRATIONS = { "0001_init": init, "0002_files": files, "0003_source": source, "0004_backlog": backlog }
 
 /** Any failure becomes a message the CLI prints; an OrqError passes through as it is. */

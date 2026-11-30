@@ -4,10 +4,10 @@
 // folder, and the out-of-scope notes triage wrote, so triage can still find them.
 import { cpSync, existsSync, mkdirSync } from "node:fs"
 import { basename, isAbsolute, join } from "node:path"
-import { OrqConfig } from "@orqestrai/core/config.ts"
-import { Db } from "@orqestrai/core/db.ts"
-import { OrqError, type Task } from "@orqestrai/core/domain.ts"
+import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { exec, run } from "@orqestrai/core/proc.ts"
+import { OrqError, type Task } from "@orqestrai/core/tasks/domain.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect } from "effect"
 import { baseBranch } from "./git.ts"
 import { prOf, syncMerged } from "./pr.ts"
@@ -52,7 +52,7 @@ const archive = (task: Task, worktree: string | null, home: string) =>
 export const clean = (id: string) =>
   Effect.gen(function* () {
     const { home } = yield* OrqConfig
-    const db = yield* Db
+    const db = yield* TaskStore
     yield* syncMerged([yield* db.get(id)])
     const task = yield* db.get(id)
     if (task.status !== "MERGED" && task.status !== "DROPPED")

@@ -1,12 +1,12 @@
-// Db through `orq serve` (src/server.ts) instead of the database: the CLI uses these
+// TaskStore through `orq serve` (src/server.ts) instead of the database: the CLI uses these
 // when ORQ_SERVER is set, so they need no database password. ORQ_SERVER is the server's
 // Unix socket path (/run/orq/orq.sock) or its URL (http://127.0.0.1:7420).
 import { Config, Context, Effect, Layer } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { OrqApi } from "./api.ts"
-import { Db } from "./db.ts"
 import { OrqError } from "./domain.ts"
+import { TaskStore } from "./store.ts"
 
 class Client extends Context.Service<Client, HttpApiClient.ForApi<typeof OrqApi>>()("orq/Client") {}
 
@@ -32,10 +32,10 @@ const call = <A, E extends { readonly message: string }, R>(self: Effect.Effect<
   Effect.mapError(self, (e) => (e instanceof OrqError ? e : new OrqError({ message: `orq server: ${e.message}` })))
 
 const db = Layer.effect(
-  Db,
+  TaskStore,
   Effect.gen(function* () {
     const { tasks } = yield* Client
-    return Db.of({
+    return TaskStore.of({
       create: (task) => call(tasks.create({ payload: task })),
       start: (id, repo, worktree) => call(tasks.start({ params: { id }, payload: { repo, worktree } })),
       unstart: (id, worktree) => call(tasks.unstart({ params: { id }, payload: { worktree } })),
@@ -58,5 +58,5 @@ const db = Layer.effect(
   }),
 )
 
-/** Db served by `orq serve`. */
+/** TaskStore served by `orq serve`. */
 export const Remote = db.pipe(Layer.provide(client))

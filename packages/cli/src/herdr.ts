@@ -2,9 +2,9 @@
 // end it. herdr-core (`hc`) keeps the terminals; the Herdr app and `hc attach`
 // show them, on this machine or over SSH.
 
-import { OrqConfig } from "@orqestrai/core/config.ts"
-import { OrqError } from "@orqestrai/core/domain.ts"
+import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { run } from "@orqestrai/core/proc.ts"
+import { OrqError } from "@orqestrai/core/tasks/domain.ts"
 import { Effect, Schema } from "effect"
 import { trust } from "./trust/index.ts"
 
