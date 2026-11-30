@@ -1,6 +1,6 @@
 ---
 id: T-0016
-status: draft
+status: approved
 ---
 
 # A research playbook: answer a question with proven evidence and a recommendation, in one report
@@ -67,6 +67,7 @@ sits in `docs/spikes/agy.md`, and backlog tasks T-0012 to T-0015 point there.
 - Q7 The command's name: `orq set-request <id> "<request>"`.
 - Q8 Which tasks: backlog tasks only; replaces the title, the stored REQUEST.md and the future branch name; a started task is refused with a pointer to its worktree's REQUEST.md.
 - Q9 Where the research lands: intermediate artifacts in `.orqestrai/tasks/<id>/` as `.md`; the whole result in `docs/research/<topic>.md`.
+- Q10 Approve BRIEF.md: yes.
 
 **Assumptions:**
 - The report is reviewed at the PR; there is no gate on it in the session (the request makes
