@@ -163,3 +163,5 @@ are needed before a second harness (Antigravity) or another storage (Postgres, N
 - Users who set `server` today see no change.
 
 ## Impl notes
+- W2.1: three existing tests assert the no-server mode itself, so their assertions change with Q19/Q20 (the only assertion edits allowed): `remote.test.ts` "a server that is not running is a clear error" expects the AC3 message; `watch.test.ts` "without ORQ_SERVER it fails" expects the AC3 message at `<data>/orq.sock`; `orq.test.ts` "the state is one SQLite file in ORQ_DATA, made on first use" is replaced by B3. Because they describe the mode the user dropped.
+- W2.1: `orq watch` fails with the AC3 message when its first connect finds no orq-server (it used to retry forever when `server` was set, and fail "needs a server" when not); after a first connect, a dropped line is reopened as before. Because no `server` now means the default socket, and AC3 says a command that needs the server says how to start it.
