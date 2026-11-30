@@ -1,6 +1,6 @@
 ---
 id: T-0006
-status: draft
+status: approved
 risk: high
 ---
 
@@ -18,6 +18,7 @@ none
 - Q18 Tests: no new tests for the refactor. Testing Biome's config is not worth it; the existing black-box tests (fake `hc`, temp Claude config, never the real programs) are the proof that nothing changed. (The new behavior of Q19/Q20 gets its tests: B2, B3.)
 - Q19 No-server mode: dropped. `orq` always uses orq-server; only orq-server has the storage port (TaskStore, SQLite adapter; Postgres or Neon later). BRIEF.md updated to say so. The CLI tests that ran without a server start one; their setup changes, what they assert does not.
 - Q20 No `server` set: `server` defaults to the socket `<data>/orq.sock`; `orq-server` with no `--socket`/`--port` listens there. Nothing answers: `orq` fails "no orq-server at <path>; start it: orq-server". `orq` never starts the server itself.
+- Q21 Approve SPEC.md: yes.
 - Port shapes (decided, reversible; YAGNI, only what today's code calls):
   - Harness: `command(task) -> argv` (env words, `claude`, flags, prompt), `trust(worktree)`,
     `untrust(worktree)`. Adapter: Claude Code. The guard's reading of the hook JSON becomes a plain
