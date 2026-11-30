@@ -23,3 +23,6 @@
   name (`owner/name`, the only form the trigger accepts); `orq start` replaces it with the
   checkout's path from `[github] repos`. Code that runs git or reads files there must first
   check that it is a path (`orq clean` of a never-started task).
+- **Harness**: the program that runs a task session and its agent (Claude Code now; Antigravity
+  and pi later). orq starts it and pre-trusts the worktree for it. _Avoid_: agent (that word is
+  for the plugin's subagents: implementer, reviewer…), runner.
