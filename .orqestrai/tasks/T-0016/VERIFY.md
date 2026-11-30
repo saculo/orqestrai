@@ -1,7 +1,7 @@
 ---
 id: T-0016
-status: failed
-round: 1
+status: draft
+round: 2
 ---
 
 # Verify: research playbook, research step, orq set-request
@@ -43,5 +43,42 @@ round.
 
 Root causes: review:base:packages/core/src/db.ts (the base branch moved under the task)
 
+## Round 2
+
+### Quality gate
+| Command | Result | Evidence |
+|---------|--------|----------|
+| `bun run check` | pass | `tsc --noEmit`, exit 0 |
+| `bunx biome ci .` | pass | "Checked 93 files … No fixes applied." |
+| `bun test --timeout 60000` | pass | 198 pass, 0 fail, 547 expect() calls [1051.59s], on 8c73042's code |
+
+### Checks (verifier)
+| Check | Claim | Verdict | Evidence |
+|-------|-------|---------|----------|
+| V1 | AC1-AC5 | VERIFIED (by the gate) | B1-B7 in the test run above; kind integration (impl) |
+| V2 | AC6 | manual | for the user at the PR |
+| V3 | AC7 | INCONCLUSIVE | no verify-repo skill: not sent to the verifier (Q15) |
+| V4 | AC8 | manual | for the user after the deploy |
+
+### Review (reviewer)
+**Hypotheses:** the not-started check bypassed or racing `orq start` (partly: R5); migration
+0005 losing rows (not confirmed, B7); REQUEST.md front matter lost (not confirmed, B1); the
+board's steps out of step (not confirmed, B6).
+
+**Prior findings:** R1 fixed (branch on main, code on `tasks/`); R2 fixed
+(test/set-request.test.ts:61 matches the event line); R3 fixed for B2 (events and stored
+REQUEST.md unchanged), B4 checks title and events only.
+
+| # | Axis | Finding | Confidence | Blocking | Where |
+|---|------|---------|------------|----------|-------|
+| R4 | Standards | `setRequest`'s doc comment was inserted between `setType`'s doc comment and `setType`: two JSDoc blocks stacked, `setType` left without one. | 90 | no | packages/core/src/tasks/store.ts:35-39 |
+| R5 | Standards | `startTask` reads `task.branch` before the `db.start` claim; a set-request in between leaves the git branch and worktree with the old name while the state has the new one. | 75 | no | packages/cli/src/task.ts:84-91 |
+
+### Outcome
+No failing items from the gate or the review. V3 was not run: no verify-repo skill (Q15).
+
+Root causes: none
+
 ## For the PR body
-- (none yet)
+- R4: `setType`'s doc comment sits above `setRequest` in `tasks/store.ts` (cosmetic).
+- R5: a `set-request` racing an `orq start` on the same backlog task can leave the branch name in the state different from the git branch (narrow: a person runs both at once).
