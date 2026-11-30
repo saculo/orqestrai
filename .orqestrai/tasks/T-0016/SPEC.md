@@ -1,6 +1,6 @@
 ---
 id: T-0016
-status: draft
+status: approved
 risk: medium
 ---
 
@@ -13,6 +13,7 @@ risk: medium
 - Q11 A research task's steps: a new step `research` in orq's step list, after triage; a research task goes triage -> research -> ship; the board gets a research column after triage. (User: "go with a)".)
 - Q12 T-0012 to T-0015: after merge and server deploy; the four `orq set-request` commands go in the PR under "For you to check".
 - Q13 Seams: the `orq` command as a process (local state and through a test orq-server) and the dashboard's board function; the new skills through the existing plugin test.
+- Q14 Approve SPEC.md: yes.
 - Decided by the agent (reversible), see Design:
   - `orq set-request` sets the title to the new request for every task, as `orq new` does
     (an issue task's title was the issue title; its origin link stays).
