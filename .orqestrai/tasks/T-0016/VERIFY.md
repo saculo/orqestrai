@@ -1,6 +1,6 @@
 ---
 id: T-0016
-status: draft
+status: passed
 round: 2
 ---
 
@@ -57,7 +57,7 @@ Root causes: review:base:packages/core/src/db.ts (the base branch moved under th
 |-------|-------|---------|----------|
 | V1 | AC1-AC5 | VERIFIED (by the gate) | B1-B7 in the test run above; kind integration (impl) |
 | V2 | AC6 | manual | for the user at the PR |
-| V3 | AC7 | INCONCLUSIVE | no verify-repo skill: not sent to the verifier (Q15) |
+| V3 | AC7 | manual | no verify-repo skill; made manual by Q15: the user reads the docs diff at the PR |
 | V4 | AC8 | manual | for the user after the deploy |
 
 ### Review (reviewer)
@@ -75,7 +75,7 @@ REQUEST.md unchanged), B4 checks title and events only.
 | R5 | Standards | `startTask` reads `task.branch` before the `db.start` claim; a set-request in between leaves the git branch and worktree with the old name while the state has the new one. | 75 | no | packages/cli/src/task.ts:84-91 |
 
 ### Outcome
-No failing items from the gate or the review. V3 was not run: no verify-repo skill (Q15).
+No failing items from the gate or the review. V3 is manual (Q15): the user checks it at the PR, with V2 and V4. Passed.
 
 Root causes: none
 

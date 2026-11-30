@@ -14,6 +14,7 @@ risk: medium
 - Q12 T-0012 to T-0015: after merge and server deploy; the four `orq set-request` commands go in the PR under "For you to check".
 - Q13 Seams: the `orq` command as a process (local state and through a test orq-server) and the dashboard's board function; the new skills through the existing plugin test.
 - Q14 Approve SPEC.md: yes.
+- Q15 V3 (no verify-repo skill): manual, the user reads the docs diff at the PR. (User: "yes".)
 - Decided by the agent (reversible), see Design:
   - `orq set-request` sets the title to the new request for every task, as `orq new` does
     (an issue task's title was the issue title; its origin link stays).
@@ -141,7 +142,7 @@ risk: medium
 |-------|-------|---------|------|---------------------------------|----------|
 | V1 | AC1-AC5 | cli, api, web | integration (impl) | B1-B7 run in `bun test` | the quality gate's test run |
 | V2 | AC6 | plugin | manual | read `playbook-research` and `research`; the next research task (T-0012) is the real run | the user, at the PR: whether the steps read right is a person's call, and no agent here can run a whole task session |
-| V3 | AC7 | repo | driven | `ls docs/research docs/spikes`; grep DESIGN.md, README.md and plugin.json for the research playbook, the step and `set-request` | the command outputs |
+| V3 | AC7 | repo | manual | `ls docs/research docs/spikes`; grep DESIGN.md, README.md and plugin.json for the research playbook, the step and `set-request` | the user, at the PR: no verify-repo skill, and the check is reading a short docs diff (Q15) |
 | V4 | AC8 | api | manual | after the deploy, run the four `orq set-request` commands from the PR; `orq show T-0012` names `docs/research/agy.md` | the user: the deployed server does not have the command before the merge |
 
 ## Risk
