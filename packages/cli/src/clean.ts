@@ -6,12 +6,12 @@ import { cpSync, existsSync, mkdirSync } from "node:fs"
 import { basename, isAbsolute, join } from "node:path"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { exec, run } from "@orqestrai/core/proc.ts"
+import { Harness } from "@orqestrai/core/sessions/harness.ts"
 import { OrqError, type Task } from "@orqestrai/core/tasks/domain.ts"
 import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect } from "effect"
 import { baseBranch } from "./git.ts"
 import { prOf, syncMerged } from "./pr.ts"
-import { untrust } from "./trust/index.ts"
 
 const refuse = (message: string) => Effect.fail(new OrqError({ message: `${message} Nothing was removed.` }))
 const OUT_OF_SCOPE = ".orqestrai/out-of-scope/"
@@ -78,7 +78,7 @@ export const clean = (id: string) =>
       yield* exec("git", ["worktree", "remove", worktree], task.repo)
       done.push(`removed worktree ${worktree}`)
     }
-    if (worktree !== null) yield* untrust(worktree)
+    if (worktree !== null) yield* (yield* Harness).untrust(worktree)
     if (tip.code === 0) {
       yield* exec("git", ["branch", "-D", task.branch], task.repo)
       done.push(`removed branch ${task.branch}`)

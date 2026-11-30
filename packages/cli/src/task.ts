@@ -4,12 +4,12 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { run } from "@orqestrai/core/proc.ts"
+import { openSession } from "@orqestrai/core/sessions/session.ts"
 import { headline, OrqError, type Source, slugify, type Task } from "@orqestrai/core/tasks/domain.ts"
 import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Config, Effect } from "effect"
 import { syncFilesOrWarn } from "./files.ts"
 import { addWorktree, baseBranch, fetchBase, projectSpace, requireRef } from "./git.ts"
-import { openSession } from "./herdr.ts"
 
 export interface AddOptions {
   /** the playbook the task runs; without, the session chooses */

@@ -5,6 +5,10 @@ import { existsSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
+import { ClaudeCodeHarness } from "@orqestrai/core/sessions/adapters/claude-code/harness.ts"
+import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
+import { PrefixSandbox } from "@orqestrai/core/sessions/adapters/sandbox-prefix/sandbox.ts"
+import { closeSession, openSession } from "@orqestrai/core/sessions/session.ts"
 import { headline, OrqError, STATUSES, STEPS, stamp, TaskType, TEMPLATES } from "@orqestrai/core/tasks/domain.ts"
 import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Console, Effect, Layer, Option } from "effect"
@@ -12,7 +16,6 @@ import { Argument, CliError, Command, Flag } from "effect/cli"
 import { clean } from "./clean.ts"
 import { syncFilesOrWarn } from "./files.ts"
 import { baseBranch, projectSpace, topLevel } from "./git.ts"
-import { closeSession, openSession } from "./herdr.ts"
 import { install } from "./init.ts"
 import { syncMerged } from "./pr.ts"
 import { addTask, startTask } from "./task.ts"
@@ -165,7 +168,10 @@ const orq = Command.make("orq").pipe(
   Command.withSubcommands([init, newTask, start, resume, ls, show, setState, createArtifact, cleanTask, trigger, watch]),
 )
 
-const AppLayer = OrqConfig.layer.pipe(Layer.provideMerge(BunServices.layer))
+/** Where orq picks its session adapters: Claude Code, the command-prefix sandbox, hc. */
+const SessionLayer = Layer.mergeAll(ClaudeCodeHarness, PrefixSandbox, HcSessionHost)
+
+const AppLayer = SessionLayer.pipe(Layer.provideMerge(OrqConfig.layer.pipe(Layer.provideMerge(BunServices.layer))))
 
 Command.run(orq, { version: VERSION }).pipe(
   Effect.tapError((e) => (CliError.isCliError(e) ? Effect.void : Console.error(`orq: ${e.message}`))),

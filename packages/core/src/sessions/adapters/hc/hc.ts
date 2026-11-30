@@ -1,44 +1,18 @@
-// herdr-core mechanics: run a task's session in a terminal that stays alive, find it again,
-// end it. herdr-core (`hc`) keeps the terminals; the Herdr app and `hc attach`
-// show them, on this machine or over SSH.
+// The hc adapter of the SessionHost port: runs a task's session in a herdr-core terminal that
+// stays alive, finds it again, ends it. herdr-core (`hc`) keeps the terminals; the Herdr app and
+// `hc attach` show them, on this machine or over SSH.
 
-import { OrqConfig } from "@orqestrai/core/config/config.ts"
-import { run } from "@orqestrai/core/proc.ts"
-import { OrqError } from "@orqestrai/core/tasks/domain.ts"
-import { Effect, Schema } from "effect"
-import { trust } from "./trust/index.ts"
-
-/** The command that starts a task session, inside the sandbox command if one is set (ORQ_SANDBOX).
- * ORQ_* switch on the guard hook (orq guard); ORQ_DATA is for the skills (the archive). Each of `addDirs` (ORQ_ADD_DIRS) is added with --add-dir. */
-export const sessionCommand = (
-  id: string,
-  worktree: string,
-  base: string,
-  model: string,
-  sandbox: string,
-  addDirs: string,
-  data: string,
-) => [
-  ...sandbox.split(/\s+/).filter(Boolean),
-  "env",
-  `ORQ_TASK=${id}`,
-  `ORQ_WORKTREE=${worktree}`,
-  `ORQ_BASE=${base}`,
-  `ORQ_DATA=${data}`,
-  "claude",
-  "--model",
-  model,
-  ...addDirs
-    .split(":")
-    .filter(Boolean)
-    .map((dir) => `--add-dir=${dir}`), // one value each: a bare --add-dir would take the prompt as a directory too
-  `/orq:task ${id}`,
-]
+import { Effect, Layer, Schema } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
+import { OrqConfig } from "../../../config/config.ts"
+import { run } from "../../../proc.ts"
+import { OrqError } from "../../../tasks/domain.ts"
+import { SessionHost, type SessionToOpen, SpaceNotOpen } from "../../host.ts"
 
 const shellQuote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`)
 
 /** The task's terminal name in herdr-core, which takes lowercase names only: orq-t-0001. */
-export const terminalName = (id: string) => `orq-${id.toLowerCase()}`
+const terminalName = (id: string) => `orq-${id.toLowerCase()}`
 
 /** env's exit code when it cannot find the program: hc is not installed. */
 const NOT_FOUND = 127
@@ -49,8 +23,8 @@ const NOT_FOUND = 127
  * gets the socket of its terminal (HC_TERMINAL_SOCKET) unless HC_SOCKET is set. */
 const hc = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const { hc } = yield* OrqConfig
-    const socket = process.env.HC_SOCKET ? [] : process.env.HC_TERMINAL_SOCKET ? [`HC_SOCKET=${process.env.HC_TERMINAL_SOCKET}`] : []
+    const { hc, hcSocket, hcTerminalSocket } = yield* OrqConfig
+    const socket = hcSocket ? [] : hcTerminalSocket ? [`HC_SOCKET=${hcTerminalSocket}`] : []
     return yield* run("env", ["-u", "HC_TERMINAL_ID", ...socket, hc, ...args])
   })
 
@@ -60,12 +34,6 @@ const hcError = (what: string, out: { code: number; stderr: string }) => {
   return new OrqError({ message: `${what}: ${message ?? (out.stderr.trim() || `hc exit ${out.code}`)}` })
 }
 
-/** The project's Herdr space has no live terminal: the app has to open it. The task is kept. */
-export class SpaceNotOpen extends Schema.TaggedError<SpaceNotOpen>()("SpaceNotOpen", {
-  space: Schema.String,
-  id: Schema.String,
-  message: Schema.String,
-}) {}
 const spaceNotOpen = (space: string, id: string) =>
   new SpaceNotOpen({
     space,
@@ -122,14 +90,11 @@ const spaceLabel = (terminals: ReadonlyArray<{ address: string; where?: string |
     return label
   })
 
-/** Start the task's session in a herdr-core terminal in the project's Herdr `space` (see spaceLabel), or return the command to run by hand when hc
+/** Start the session in a herdr-core terminal in the project's Herdr `space` (see spaceLabel), or return the command to run by hand when hc
  * is not there. A session that is already running is left as it is, but gets the space's label if it has none. */
-export const openSession = (id: string, worktree: string, base: string, space: string) =>
+const open = ({ id, worktree, space, argv: cmd }: SessionToOpen) =>
   Effect.gen(function* () {
-    const { model, sandbox, addDirs, home } = yield* OrqConfig
-    const cmd = sessionCommand(id, worktree, base, model, sandbox, addDirs, home)
     const handCommand = `no herdr-core (hc); start the task with:\n  cd ${shellQuote(worktree)} && ${cmd.map(shellQuote).join(" ")}`
-    yield* trust(worktree) // before the space lookup: also for the hand command and a space that is not open
     const terminals = yield* liveTerminals()
     if (terminals === undefined) return handCommand
 
@@ -163,7 +128,7 @@ export const openSession = (id: string, worktree: string, base: string, space: s
   })
 
 /** Ends the task's session and removes its terminal, if it has one. */
-export const closeSession = (id: string) =>
+const close = (id: string) =>
   Effect.gen(function* () {
     const terminal = (yield* liveTerminals())?.find((t) => t.name === terminalName(id))?.address
     if (terminal === undefined) return `${terminalName(id)}: no session running`
@@ -172,3 +137,13 @@ export const closeSession = (id: string) =>
     yield* hc(["rm", terminal]) // a removed terminal frees its screen and history; the task's files keep what matters
     return `${terminalName(id)}: session ended`
   })
+
+/** The hc adapter. Needs OrqConfig and the process spawner; the effects keep them from the layer's build. */
+export const HcSessionHost = Layer.effect(
+  SessionHost,
+  Effect.gen(function* () {
+    const context = yield* Effect.context<OrqConfig | ChildProcessSpawner.ChildProcessSpawner>()
+    const provide = <A, E>(e: Effect.Effect<A, E, OrqConfig | ChildProcessSpawner.ChildProcessSpawner>) => Effect.provideContext(e, context)
+    return { open: (session) => provide(open(session)), close: (id) => provide(close(id)) }
+  }),
+)

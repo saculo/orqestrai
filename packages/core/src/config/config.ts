@@ -20,6 +20,12 @@ const settings = Config.all({
   model: Config.String("ORQ_MODEL").pipe(Config.withDefault("opus")),
   /** orq-server's Unix socket path or URL (the settings file's `server`); default <data>/orq.sock */
   server: Config.String("ORQ_SERVER").pipe(Config.option),
+  /** hc's own socket, when set it wins over the one handed over from the terminal orq runs in */
+  hcSocket: Config.String("HC_SOCKET").pipe(Config.withDefault("")),
+  /** the socket of the herdr-core terminal orq runs in; a session in a sandbox gets it as HC_SOCKET */
+  hcTerminalSocket: Config.String("HC_TERMINAL_SOCKET").pipe(Config.withDefault("")),
+  /** where Claude Code keeps its config (.claude.json); empty: the home directory */
+  claudeConfigDir: Config.String("CLAUDE_CONFIG_DIR").pipe(Config.withDefault("")),
 }).pipe(Config.map(({ server, ...rest }) => ({ ...rest, server: server._tag === "Some" ? server.value : join(rest.home, "orq.sock") })))
 
 export class OrqConfig extends Context.Service<OrqConfig, Config.Success<typeof settings>>()("orq/Config") {
