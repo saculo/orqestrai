@@ -1,6 +1,6 @@
 ---
 id: T-0005
-status: draft
+status: approved
 ---
 
 # Spike: what Antigravity CLI (agy) supports for orq task sessions, as a report with an adapter recommendation
