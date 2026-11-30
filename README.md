@@ -38,7 +38,7 @@ service's (`recipes/AGENTS.md`) in a repository of services. orq keeps no comman
 Everything is optional and in one file, `~/.config/orqestrai/config.toml`:
 
 ```toml
-server   = "http://orq.example:7400"    # several machines: where orq-server runs
+server   = "http://orq.example:7400"    # several machines: where orq-server runs; default: ~/.orqestrai/orq.sock
 sandbox  = "fence --"                   # task sessions start inside this command
 add_dirs = ["~/shared-skills"]          # more directories for every task session
 
@@ -54,11 +54,12 @@ know is an error.
 
 ### One machine or several
 
-- **One machine:** set nothing. orq keeps its state in a SQLite file, `~/.orqestrai/state.db`.
-- **One machine, task sessions in a sandbox:** keep the state outside it. Run
-  `orq-server --socket ~/.orqestrai/orq.sock` outside the sandbox and set
-  `server = "~/.orqestrai/orq.sock"`. The sessions then only talk to the socket; the
-  sandbox must allow Unix sockets, not writes to `~/.orqestrai`.
+- **One machine:** run `orq-server` with no flags, outside any sandbox. It listens on
+  `~/.orqestrai/orq.sock`, and orq uses that socket by default, so you set nothing. orq
+  never starts the server for you; without it, a command that needs state fails with
+  "no orq-server at <path>; start it: orq-server".
+- **One machine, task sessions in a sandbox:** the same. The sessions only talk to the
+  socket; the sandbox must allow Unix sockets, not writes to `~/.orqestrai`.
 - **Several machines:** run **orq-server** on one of them, as a container
   (`ghcr.io/saculo/orqestrai:<version>`) or the binary from the release (`orq-server-linux-x64`):
 
@@ -233,8 +234,8 @@ Issue: {{url}}
 A label that no automation names does nothing. A bad file fails the job with its name and the
 reason. The first file by name that names the label is used.
 
-**6. `orq watch`**, on the sessions' machine, outside the sandbox. It needs `server` (or
-`ORQ_SERVER`) and the project's checkout in `[github] repos`. It keeps the server's `/starts`
+**6. `orq watch`**, on the sessions' machine, outside the sandbox. It needs a running orq-server (`server`, or
+`ORQ_SERVER`, says where) and the project's checkout in `[github] repos`. It keeps the server's `/starts`
 stream open, runs `orq start` for each GitHub task (the waiting ones when it connects, then
 each new one) and reconnects when the stream drops:
 
@@ -271,7 +272,8 @@ both compiled binaries and orq-server's image.
 
 ```
 packages/core/           the state and its API, shared by the CLI and the server (not published:
-                         both bundle it). TypeScript, Effect 4, Bun
+                         both bundle it). By domain area, with ports and adapters
+                         (see DESIGN.md, Ports and adapters). TypeScript, Effect 4, Bun
 packages/cli/            orq, the CLI (npm `orqestrai`). Mechanics only. src/main.ts starts it;
                          templates/: task files, `orq create-artifact <id> <NAME>` writes one
 packages/server/         orq-server: the state over HTTP, and the dashboard (src/dashboard/)
