@@ -39,7 +39,7 @@ which orq features map directly, which need a workaround, which block it.
 
 **Decisions:**
 - Q1 playbook: feature, with the report as the deliverable (orq:task Q1).
-- Report location (decided by the agent, reversible): `docs/spikes/agy.md`, so it is reviewed
+- Report location (decided by the agent, reversible): `docs/research/agy.md`, so it is reviewed
   in the PR and stays in the repo after `orq clean`.
 - Q2 proceed as a spike: the user questioned the playbook instead of answering; reasked as Q6.
 - Q3 agy on this machine: (b) docs only. agy is not installed; every row cites the agy docs,

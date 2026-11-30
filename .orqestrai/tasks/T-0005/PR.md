@@ -2,7 +2,7 @@
 
 ## What and why
 orq runs its task sessions only in Claude Code. This spike checks, from the docs, which of the
-features orq relies on Antigravity CLI (`agy`) also has. The report, `docs/spikes/agy.md`, is
+features orq relies on Antigravity CLI (`agy`) also has. The report, `docs/research/agy.md`, is
 kept for later: when someone decides whether to build an agy adapter. No change to orq's code.
 
 ## Acceptance criteria
@@ -11,7 +11,7 @@ The brief's scope is covered: the 11 agy checks and the GitHub notifications row
 docs or changelog citation.
 
 ## For you to check
-- [ ] Read `docs/spikes/agy.md`. The agy docs quotes come from search snippets (the docs site
+- [ ] Read `docs/research/agy.md`. The agy docs quotes come from search snippets (the docs site
   was blocked here), so check any row you rely on in a browser.
 
 ## Verify
