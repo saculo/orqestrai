@@ -5,7 +5,9 @@ description: orqestrai ship step. Rebases the task branch onto the base branch, 
 
 # orqestrai: ship
 
-Input: the task files, with `VERIFY.md` `passed` and `LEARN.md` `applied`.
+Input: the task files, with `VERIFY.md` `passed` and `LEARN.md` `applied`. For a research
+task (`type` in `orq show` is `research`): `BRIEF.md` approved and the report in
+`docs/research/`; no `VERIFY.md` or `LEARN.md`.
 Output: a pull request, linked to the task as `gh-pr`. `.orqestrai/tasks/<id>/PR.md`
 holds its body.
 
@@ -48,6 +50,13 @@ are now. Copy, do not invent:
 - **Learn:** the proposals in `LEARN.md`.
 - **Decisions** and **Risk:** from `SPEC.md`. Only what a reviewer needs.
 
+**Research task:** `PR.md` has only these sections, copied from the files, and no
+acceptance criteria, verify or learn:
+
+- **What and why:** from `BRIEF.md`.
+- **Answer** and **Recommendation:** from the report, with a link to it
+  (`docs/research/<topic>.md`). Name the claims marked "not proven".
+
 Keep it short. A reviewer reads it in two minutes. Commit it: `docs(<id>): ship`.
 
 ## 4. Push and open the PR
@@ -82,4 +91,5 @@ Keep it short. A reviewer reads it in two minutes. Commit it: `docs(<id>): ship`
 
 - Merge the PR, approve it, or push to the base branch.
 - Open the PR when the quality gate fails.
+- Require `VERIFY.md` or `LEARN.md` for a research task.
 - Put in the PR body a verdict that is not in `VERIFY.md`.
