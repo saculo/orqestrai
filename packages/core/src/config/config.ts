@@ -26,6 +26,8 @@ const settings = Config.all({
   hcTerminalSocket: Config.String("HC_TERMINAL_SOCKET").pipe(Config.withDefault("")),
   /** where Claude Code keeps its config (.claude.json); empty: the home directory */
   claudeConfigDir: Config.String("CLAUDE_CONFIG_DIR").pipe(Config.withDefault("")),
+  /** the bearer token of orq-server's trigger endpoint; empty: the endpoint cannot be served */
+  triggerToken: Config.String("ORQ_TRIGGER_TOKEN").pipe(Config.withDefault("")),
 }).pipe(Config.map(({ server, ...rest }) => ({ ...rest, server: server._tag === "Some" ? server.value : join(rest.home, "orq.sock") })))
 
 export class OrqConfig extends Context.Service<OrqConfig, Config.Success<typeof settings>>()("orq/Config") {

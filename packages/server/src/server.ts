@@ -5,9 +5,10 @@
 import { join, resolve } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
+import { Database } from "@orqestrai/core/tasks/adapters/sqlite/sqlite.ts"
+import { SqliteTaskStore } from "@orqestrai/core/tasks/adapters/sqlite/store.ts"
 import { OrqApi } from "@orqestrai/core/tasks/api.ts"
 import { OrqError } from "@orqestrai/core/tasks/domain.ts"
-import { Direct } from "@orqestrai/core/tasks/state.ts"
 import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect, Layer, Option } from "effect"
 import { Command, Flag } from "effect/cli"
@@ -16,6 +17,9 @@ import { HttpApiBuilder } from "effect/http-api"
 import { dashboard, enterPageDir, PAGE } from "./dashboard.ts"
 import { addIssue, Starts, startsRoute } from "./starts.ts"
 import { trigger } from "./trigger.ts"
+
+/** The state service of orq-server: TaskStore on the open, migrated SQLite file. This entry picks the adapter. */
+const Direct = SqliteTaskStore.pipe(Layer.provideMerge(Database))
 
 const tasks = HttpApiBuilder.group(
   OrqApi,
@@ -80,14 +84,13 @@ export const server = Command.make(
       Flag.withDescription("with --port or --trigger-port: the address to listen on"),
     ),
   },
-  ({ socket, port, host, triggerPort }) => {
-    const token = process.env.ORQ_TRIGGER_TOKEN ?? ""
-    if (Option.isSome(triggerPort) && token === "")
-      return Effect.fail(new OrqError({ message: "orq-server --trigger-port needs ORQ_TRIGGER_TOKEN" }))
-    const triggers = Option.toArray(Option.map(triggerPort, (p) => serveTrigger(host, p, token)))
-    return Effect.gen(function* () {
+  ({ socket, port, host, triggerPort }) =>
+    Effect.gen(function* () {
+      const { home, triggerToken: token } = yield* OrqConfig
+      if (Option.isSome(triggerPort) && token === "")
+        return yield* Effect.fail(new OrqError({ message: "orq-server --trigger-port needs ORQ_TRIGGER_TOKEN" }))
+      const triggers = Option.toArray(Option.map(triggerPort, (p) => serveTrigger(host, p, token)))
       yield* TaskStore // opens the state file while relative paths still mean what they meant
-      const { home } = yield* OrqConfig
       // both at once: the sessions on the socket, a browser (the dashboard) on the port
       const given: Array<Listen> = [
         ...Option.toArray(Option.map(socket, (unix) => ({ unix: resolve(unix) }))),
@@ -99,8 +102,7 @@ export const server = Command.make(
         [...listens.map(serveApi), ...triggers].map((l) => Layer.launch(l)),
         { concurrency: "unbounded", discard: true },
       ).pipe(Effect.mapError((e) => new OrqError({ message: `orq-server: ${e.message}` })))
-    })
-  },
+    }),
 ).pipe(
   Command.withDescription("orqestrai's state over HTTP, for the CLI on other machines, and the dashboard at /"),
   Command.provide(Starts.layer.pipe(Layer.provideMerge(Direct))),

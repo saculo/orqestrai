@@ -109,10 +109,12 @@ export const imageType = (path: string): string | null => {
 export const MAX_IMAGES = 60
 export const MAX_FILE_BYTES = 10 * 1024 * 1024
 
+const TASK_FILE_NAMES: ReadonlyArray<string> = TASK_FILES
+
 /** A path the server keeps a copy of, relative to the task's folder: `SPEC.md`, or an image
  * under `evidence/` (`evidence/V1/V1-list.png`), with no `..`, `.` or empty parts. */
 export const isTaskFilePath = (path: string) => {
-  if ((TASK_FILES as ReadonlyArray<string>).some((name) => path === `${name}.md`)) return true
+  if (TASK_FILE_NAMES.some((name) => path === `${name}.md`)) return true
   const parts = path.split("/")
   const ext = path.split(".").pop()?.toLowerCase() ?? ""
   return (

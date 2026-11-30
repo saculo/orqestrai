@@ -8,7 +8,11 @@ import { CliError, Command } from "effect/cli"
 import { server } from "./server.ts"
 import { VERSION } from "./version.ts"
 
-loadSettings()
+const bad = loadSettings()
+if (bad !== undefined) {
+  console.error(bad)
+  process.exit(2)
+}
 // `orq-server serve …`, as orq serve used to be started, is the same as `orq-server …`
 if (process.argv[2] === "serve") process.argv.splice(2, 1)
 

@@ -6,7 +6,7 @@ import { closeSync, constants, existsSync, lstatSync, openSync, readdirSync, rea
 import { join, relative, sep } from "node:path"
 import { isTaskFilePath, MAX_FILE_BYTES, MAX_IMAGES, OrqError, TASK_FILES, type Task } from "@orqestrai/core/tasks/domain.ts"
 import { TaskStore } from "@orqestrai/core/tasks/store.ts"
-import { Cause, Effect } from "effect"
+import { Cause, Console, Effect } from "effect"
 
 /** One request carries at most this much (before base64); more goes in the next one. */
 const BATCH_BYTES = 16 * 1024 * 1024
@@ -100,10 +100,8 @@ export const syncFiles = (task: Task): Effect.Effect<number, OrqError, TaskStore
 export const syncFilesOrWarn = (task: Task) =>
   syncFiles(task).pipe(
     Effect.asVoid,
-    Effect.catchCause((cause) =>
-      Effect.sync(() => {
-        const e = Cause.squash(cause)
-        console.error(`orq: warning: the task files did not reach the dashboard: ${e instanceof Error ? e.message : String(e)}`)
-      }),
-    ),
+    Effect.catchCause((cause) => {
+      const e = Cause.squash(cause)
+      return Console.error(`orq: warning: the task files did not reach the dashboard: ${e instanceof Error ? e.message : String(e)}`)
+    }),
   )

@@ -26,7 +26,10 @@ export interface AddOptions {
 export const parseRepos = (spec: string) =>
   spec
     .split(",")
-    .map((pair) => pair.trim().split("=", 2) as [string, string])
+    .map((pair): [string, string] => {
+      const [repo = "", checkout = ""] = pair.trim().split("=", 2)
+      return [repo, checkout]
+    })
     .filter(([repo, checkout]) => repo && checkout)
 
 /** Task id, row, the request as its stored REQUEST.md and its origin link, for the project at `root`.

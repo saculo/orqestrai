@@ -9,6 +9,13 @@ export interface SessionTask {
   readonly base: string
 }
 
+/** A tool call of the agent, in the harness-neutral shape the guard reads (Claude Code's hook JSON has it). */
+export interface HookInput {
+  readonly tool_name: string
+  readonly cwd?: string
+  readonly tool_input: Record<string, unknown>
+}
+
 export class Harness extends Context.Service<
   Harness,
   {

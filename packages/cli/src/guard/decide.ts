@@ -9,13 +9,10 @@
 //
 // Each rule yields the blocks it finds, in order; decide() returns the first one.
 import { resolve } from "node:path"
+import type { HookInput } from "@orqestrai/core/sessions/harness.ts"
 import { simpleCommands } from "./shell.ts"
 
-export interface HookInput {
-  readonly tool_name: string
-  readonly cwd?: string
-  readonly tool_input: Record<string, unknown>
-}
+export type { HookInput }
 
 export interface GuardEnv {
   /** ORQ_TASK; without it every call is allowed */
@@ -53,6 +50,16 @@ export const decide = (input: HookInput, env: GuardEnv, branchOf: BranchOf): Ver
   if (!env.task) return { allow: true }
   const [first] = new Context(input, env, branchOf).blocks().take(1)
   return first ?? { allow: true }
+}
+
+/** G1 for git push: no force, no push to the base branch. */
+function* pushes(rest: string[], base: string): Generator<Block> {
+  for (const x of rest) {
+    if (FORCE_PUSH.has(x) || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(x))
+      yield block("G1", `git push ${x} is not allowed. Use --force-with-lease on the task branch only.`)
+    if ([base, `+${base}`, `refs/heads/${base}`].includes(x) || x.endsWith(`:${base}`) || x.endsWith(`:refs/heads/${base}`))
+      yield block("G1", `pushing to the base branch '${base}' is the user's gate.`)
+  }
 }
 
 class Context {
@@ -130,29 +137,26 @@ class Context {
     }
   }
 
-  /** G1, G3, G4 for git. The specific rules come first, so the message names the real problem. */
-  private *git(args: string[]): Generator<Block> {
+  /** The directory a git command runs in (`-C`), its subcommand and the words after it. */
+  private gitCall(args: string[]): { dir: string; sub: string; rest: string[] } {
     let i = 0
     let dir = this.cwd
     for (let flag = args[i]; flag?.startsWith("-"); flag = args[i]) {
       if (flag === "-C") dir = this.path(args[i + 1] ?? ".")
       i += flag === "-C" || flag === "-c" ? 2 : 1
     }
-    dir = resolve(dir)
-    const sub = args[i] ?? ""
-    const rest = args.slice(i + 1)
+    return { dir: resolve(dir), sub: args[i] ?? "", rest: args.slice(i + 1) }
+  }
+
+  /** G1, G3, G4 for git. The specific rules come first, so the message names the real problem. */
+  private *git(args: string[]): Generator<Block> {
+    const { dir, sub, rest } = this.gitCall(args)
     const { base } = this.env
 
     if (sub === "worktree" && ["add", "remove", "move", "prune"].includes(rest[0] ?? ""))
       yield block("G3", `orq manages worktrees. Do not run git worktree ${rest[0]}.`)
     if (ON_BASE.has(sub) && this.branchOf(dir) === base) yield block("G1", `you are on the base branch '${base}'. Work on the task branch.`)
-    if (sub === "push")
-      for (const x of rest) {
-        if (FORCE_PUSH.has(x) || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(x))
-          yield block("G1", `git push ${x} is not allowed. Use --force-with-lease on the task branch only.`)
-        if ([base, `+${base}`, `refs/heads/${base}`].includes(x) || x.endsWith(`:${base}`) || x.endsWith(`:refs/heads/${base}`))
-          yield block("G1", `pushing to the base branch '${base}' is the user's gate.`)
-      }
+    if (sub === "push") yield* pushes(rest, base)
     if ((sub === "clean" || (sub === "reset" && rest.includes("--hard"))) && !Context.inside(dir, this.wt))
       yield block("G4", `git ${sub} outside the task worktree.`)
     if (GIT_WRITES.has(sub) && !Context.inside(dir, this.wt))

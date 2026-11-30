@@ -21,9 +21,11 @@ const path = (v: unknown, key: string) => {
   return v.startsWith("~/") ? join(homedir(), v.slice(2)) : v
 }
 
+const isTable = (v: unknown): v is Settings => typeof v === "object" && v !== null && !Array.isArray(v)
+
 const table = (v: unknown, key: string) => {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error(`[${key}] must be a table`)
-  return v as Settings
+  if (!isTable(v)) throw new Error(`[${key}] must be a table`)
+  return v
 }
 
 const only = (t: Settings, allowed: string[], where: string) => {
@@ -51,15 +53,17 @@ export const settingsEnv = (s: Settings): Record<string, string> => {
   return env
 }
 
-/** Reads the settings file, if there is one, into process.env. Exits on a bad file. */
-export const loadSettings = () => {
+/** Reads the settings file, if there is one, into process.env. Returns the message when the file is bad;
+ * the program entry prints it and exits. */
+export const loadSettings = (): string | undefined => {
   const file = process.env.ORQ_CONFIG ?? join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "orqestrai", "config.toml")
-  if (!existsSync(file)) return
+  if (!existsSync(file)) return undefined
   try {
-    const env = settingsEnv(Bun.TOML.parse(readFileSync(file, "utf8")) as Settings)
+    const parsed: unknown = Bun.TOML.parse(readFileSync(file, "utf8"))
+    const env = settingsEnv(table(parsed, "file"))
     for (const [name, value] of Object.entries(env)) process.env[name] ??= value
+    return undefined
   } catch (e) {
-    console.error(`orq: ${file}: ${e instanceof Error ? e.message : String(e)}`)
-    process.exit(2)
+    return `orq: ${file}: ${e instanceof Error ? e.message : String(e)}`
   }
 }

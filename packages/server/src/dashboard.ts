@@ -77,7 +77,7 @@ export const dashboard = Layer.unwrap(
         Effect.gen(function* () {
           const params = yield* HttpRouter.params
           const name = params.name ?? ""
-          if (!(TASK_FILES as ReadonlyArray<string>).includes(name)) return yield* new OrqError({ message: `no ${name}.md` })
+          if (!TASK_FILES.some((file) => file === name)) return yield* new OrqError({ message: `no ${name}.md` })
           const content = yield* db.file(params.id ?? "", `${name}.md`)
           return HttpServerResponse.text(utf8.decode(content), { contentType: "text/markdown; charset=utf-8" })
         }).pipe(Effect.catch(notFound)),

@@ -12,13 +12,19 @@ import { TaskStore } from "./store.ts"
 
 class Client extends Context.Service<Client, HttpApiClient.ForApi<typeof OrqApi>>()("orq/Client") {}
 
+/** Bun's fetch takes `unix`; Effect's `RequestInit` type does not know it. */
+interface UnixRequestInit extends RequestInit {
+  unix?: string
+}
+
 /** A socket path goes in Bun's `unix` fetch option; the URL is then only a placeholder. */
 const client = Layer.unwrap(
   Effect.gen(function* () {
     const { server } = yield* OrqConfig
     const socket = server.startsWith("/")
+    const init: UnixRequestInit = { unix: server }
     const http = socket
-      ? FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { unix: server } as RequestInit)))
+      ? FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, init)))
       : FetchHttpClient.layer
     return Layer.effect(
       Client,
@@ -32,9 +38,10 @@ const client = Layer.unwrap(
 /** Nothing answers at the socket or address: the socket file is missing, or the connection is refused. */
 const cannotConnect = (e: unknown): boolean => {
   const seen = new Set<unknown>()
-  for (let x = e; typeof x === "object" && x !== null && !seen.has(x); x = (x as { cause?: unknown }).cause) {
+  for (let x = e; typeof x === "object" && x !== null && !seen.has(x); x = Reflect.get(x, "cause")) {
     seen.add(x)
-    const { code, message } = x as { code?: unknown; message?: unknown }
+    const code: unknown = Reflect.get(x, "code")
+    const message: unknown = Reflect.get(x, "message")
     if (typeof code === "string" && /^(ENOENT|ECONNREFUSED|ConnectionRefused|FailedToOpenSocket)$/.test(code)) return true
     if (typeof message === "string" && /unable to connect|ConnectionRefused|ECONNREFUSED|ENOENT|FailedToOpenSocket/i.test(message))
       return true
@@ -91,7 +98,7 @@ export const openStarts = Effect.gen(function* () {
     try: async () => {
       const socket = server.startsWith("/")
       const url = `${socket ? "http://orq" : server.replace(/\/+$/, "")}/starts`
-      const res = await fetch(url, { ...(socket ? { unix: server } : {}) } as RequestInit)
+      const res = await fetch(url, socket ? { unix: server } : {})
       if (!res.ok || !res.body) throw new Error(`the server answered ${res.status}`)
       return res.body.getReader()
     },

@@ -26,6 +26,9 @@ const Event = Schema.Struct({
   repository: Schema.Struct({ full_name: Schema.String }),
 })
 
+/** What orq-server answers to a trigger: the task and whether this call added it. */
+const Reply = Schema.Struct({ id: Schema.String, added: Schema.Boolean })
+
 const post = (url: string, token: string, payload: unknown) =>
   Effect.tryPromise({
     try: async () => {
@@ -36,7 +39,7 @@ const post = (url: string, token: string, payload: unknown) =>
       })
       const text = await r.text()
       if (!r.ok) throw new OrqError({ message: `the trigger endpoint answered ${r.status}: ${text}` })
-      return JSON.parse(text) as { id: string; added: boolean }
+      return Schema.decodeUnknownSync(Reply)(JSON.parse(text))
     },
     catch: (e) => (e instanceof OrqError ? e : new OrqError({ message: `${url}: ${e instanceof Error ? e.message : String(e)}` })),
   })
@@ -49,7 +52,7 @@ const github = Command.make("github", {}, () =>
       ),
     )
     const event = yield* Effect.try({
-      try: () => JSON.parse(readFileSync(env.event, "utf8")) as unknown,
+      try: (): unknown => JSON.parse(readFileSync(env.event, "utf8")),
       catch: (e) => new OrqError({ message: `${env.event}: ${e instanceof Error ? e.message : String(e)}` }),
     }).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(Event)),
