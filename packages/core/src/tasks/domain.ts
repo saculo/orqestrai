@@ -3,7 +3,7 @@
 // from the database, where times are ISO 8601 text.
 import { Schema } from "effect"
 
-export const STEPS = ["triage", "plan", "impl", "verify", "learn", "ship"] as const
+export const STEPS = ["triage", "research", "plan", "impl", "verify", "learn", "ship"] as const
 export const Step = Schema.Literals(STEPS)
 export type Step = typeof Step.Type
 

@@ -14,9 +14,10 @@ import init from "./migrations/0001_init.ts"
 import files from "./migrations/0002_files.ts"
 import source from "./migrations/0003_source.ts"
 import backlog from "./migrations/0004_backlog.ts"
+import research from "./migrations/0005_research.ts"
 
 /** Every migration, in order. A schema change is a new file in tasks/adapters/sqlite/migrations/ and a line here. */
-const MIGRATIONS = { "0001_init": init, "0002_files": files, "0003_source": source, "0004_backlog": backlog }
+const MIGRATIONS = { "0001_init": init, "0002_files": files, "0003_source": source, "0004_backlog": backlog, "0005_research": research }
 
 /** Any failure becomes a message the CLI prints; an OrqError passes through as it is. */
 export const asOrqError =

@@ -18,7 +18,7 @@ export type TaskFiles = {
 }
 
 /** The steps, in order. The check below fails to compile when they differ from domain.ts. */
-export const STEPS = ["triage", "plan", "impl", "verify", "learn", "ship"] as const satisfies ReadonlyArray<Step>
+export const STEPS = ["triage", "research", "plan", "impl", "verify", "learn", "ship"] as const satisfies ReadonlyArray<Step>
 const stepsMatchDomain: Exclude<Step, (typeof STEPS)[number]> extends never ? true : false = true
 void stepsMatchDomain
 

@@ -50,6 +50,7 @@ describe("the board", () => {
     task({ id: "T-5", status: "MERGED", step: "ship", updated_at: minutesAgo(60) }),
     task({ id: "T-6", status: "DROPPED", step: "triage", updated_at: new Date(NOW - FINISHED_TASKS_SHOWN_FOR_MS - 1).toISOString() }),
     task({ id: "T-7", status: "TODO", repo: "/home/me/Projects/orqestrai" }),
+    task({ id: "T-8", status: "IN PROGRESS", step: "research" }),
   ]
   const board = buildBoard(tasks, ALL_PROJECTS, NOW)
   const ids = (list: ReadonlyArray<BoardTask>) => list.map((t) => t.id)
@@ -59,12 +60,13 @@ describe("the board", () => {
   })
 
   test("running: neither waiting for you nor finished", () => {
-    expect(ids(board.running)).toEqual(["T-4", "T-7"])
+    expect(ids(board.running)).toEqual(["T-4", "T-7", "T-8"])
   })
 
   test("one column per step, then done; a task finished long ago has left the board", () => {
     expect(board.columns.map((c) => [c.name, ids(c.tasks)])).toEqual([
       ["triage", ["T-3", "T-7"]],
+      ["research", ["T-8"]],
       ["plan", ["T-1"]],
       ["impl", ["T-2", "T-4"]],
       ["verify", []],
