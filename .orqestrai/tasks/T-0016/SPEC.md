@@ -158,3 +158,4 @@ moves.
   `docs/research/agy.md`.
 
 ## Impl notes
+- Round 2 (verify R1): main merged T-0006 (ports and adapters, always a server) under this task. The branch was rebuilt on main; W1.1 and W1.2 are redone on the new structure, with the same ACs and behaviors: `Db` is now the `TaskStore` port (`packages/core/src/tasks/store.ts`), its SQLite adapter (`tasks/adapters/sqlite/store.ts`, migrations beside it), the client (`tasks/client.ts`), `tasks/api.ts`, `tasks/domain.ts`; shared rules go in `tasks/rules.ts`; code follows CODING_STANDARDS.md. The CLI always goes through orq-server now, so the "local state" seam is gone: B1-B3 already run through a server and B4 is the same path; the round-1 code is on branch `orq/T-0016-backup`.
