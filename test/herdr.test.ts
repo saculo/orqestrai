@@ -283,6 +283,8 @@ describe("task sessions in herdr-core", () => {
     begin(["new", "Add search"])
     orq(["set-state", "T-0001", "triage", "DROPPED"])
     const worktree = /worktree = (.+)/.exec(orq(["show", "T-0001"]).out)?.[1]?.trim() ?? ""
+    // an empty cwd would be this repository: never commit there
+    expect(worktree.startsWith(dir)).toBe(true)
     sh(["git", "add", "-A"], worktree)
     sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "request"], worktree)
     running()
