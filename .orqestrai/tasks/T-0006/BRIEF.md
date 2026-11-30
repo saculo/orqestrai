@@ -27,9 +27,10 @@ interface, as small as today's code needs:
   removal, reading the guard hook's input). Adapter: Claude Code.
 - **Sandbox**: what wraps the session command. Adapter: a command prefix (Fence).
 - **Session host**: where the session runs and stays alive (open, find, label, close). Adapter: hc (herdr).
-- **State store**: the task state. Adapters: the local SQLite file, and the orq-server client.
+- **TaskStore** (Q19): orq-server's storage of task state. Adapter: SQLite. The CLI always
+  talks to orq-server; it no longer opens the SQLite file itself.
 
-GitHub (`gh`) and git stay plain code. A user sees no difference: the same commands, flags,
+GitHub (`gh`) and git stay plain code. Apart from the no-server mode (Q19), a user sees no difference: the same commands, flags,
 settings keys, environment variables, output and exit codes; the existing tests pass without
 changing what they check.
 
@@ -57,6 +58,7 @@ see nothing.
 **Open decisions:** none.
 
 **Decisions:**
+- Q19 (plan, changes this brief): drop the no-server mode. `orq` always reaches task state through orq-server; only orq-server has a storage port (TaskStore, SQLite adapter now; Postgres or Neon later). This is the one user-visible change of the task: a one-machine user must run orq-server too.
 - Q2 Port name: Harness (the program that runs a task session), not Agent.
 - Q3 Second harness: not in this task; only the port and the Claude Code adapter. Antigravity comes later.
 - Q5 Lint tool: Biome only (built-in rules, GritQL plugins, per-folder import limits); a rule it cannot check is a review rule in CODING_STANDARDS.md.
