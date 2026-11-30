@@ -4,7 +4,11 @@
 if (process.argv[2] === "guard") void import("./guard/main.ts").then((guard) => guard.main())
 // the settings file fills in the ORQ_* variables first (the guard needs none of it)
 else
-  void import("@orqestrai/core/settings.ts").then(({ loadSettings }) => {
-    loadSettings()
+  void import("@orqestrai/core/config/settings.ts").then(({ loadSettings }) => {
+    const bad = loadSettings()
+    if (bad !== undefined) {
+      console.error(bad)
+      process.exit(2)
+    }
     return import("./cli.ts")
   })

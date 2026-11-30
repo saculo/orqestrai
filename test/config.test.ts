@@ -1,13 +1,16 @@
 // orq's settings file (~/.config/orqestrai/config.toml, or ORQ_CONFIG): each key fills in
 // its ORQ_<KEY> variable, and a variable that is set wins.
+
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { settingsEnv } from "../packages/core/src/settings.ts"
+import type { Subprocess } from "bun"
+import { settingsEnv } from "../packages/core/src/config/settings.ts"
 import { ORQ } from "./orq.ts"
+import { startServerOn } from "./server.ts"
 
-let dir: string, repo: string, config: string
+let dir: string, repo: string, config: string, server: Subprocess
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -31,15 +34,19 @@ const begin = (args: string[], ...rest: Parameters<typeof orq> extends [unknown,
   return { code: started.code, out: added.out + started.out, err: added.err + started.err }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "orq-config-"))
   repo = join(dir, "proj")
   config = join(dir, "config.toml")
   mkdirSync(repo)
   sh(["git", "init", "-q", "-b", "main"], repo)
   sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"], repo)
+  server = await startServerOn(join(dir, "data"))
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  server.kill()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe("the settings file", () => {
   test("gives the task session its sandbox, directories, model and data folder", () => {

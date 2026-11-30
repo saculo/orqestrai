@@ -1,7 +1,7 @@
 // What the page reads from `orq serve` (src/dashboard.ts): the shapes of its JSON, and one
 // function per request. Dates arrive as ISO strings. Only types come from domain.ts: importing
 // its values would bring Effect into the page.
-import type { TaskEvent as DomainEvent, Status, Step, TASK_FILES, Task, TaskLink } from "@orqestrai/core/domain.ts"
+import type { TaskEvent as DomainEvent, Status, Step, TASK_FILES, Task, TaskLink } from "@orqestrai/core/tasks/domain.ts"
 
 type AsJson<T> = { [K in keyof T]: T[K] extends Date ? string : T[K] }
 
@@ -33,7 +33,9 @@ void filesMatchDomain
 const getJson = async <T>(url: string): Promise<T> => {
   const response = await fetch(url, { cache: "no-store" })
   if (!response.ok) throw new Error(`${url}: ${response.status} ${await response.text()}`)
-  return (await response.json()) as T
+  // our own server answers: `json()` is `any`, and the page trusts the shapes above
+  const body: T = await response.json()
+  return body
 }
 
 /** The URLs are relative, so the page works under any address `orq serve` has. */

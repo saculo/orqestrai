@@ -3,7 +3,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { OrqError } from "@orqestrai/core/domain.ts"
+import { OrqError } from "@orqestrai/core/tasks/domain.ts"
 import { Effect } from "effect"
 
 export type Automation = { file: string; labels: ReadonlyArray<string>; template: string }
@@ -13,30 +13,41 @@ export type Placeholders = { title: string; body: string; url: string; number: s
 const KEYS = ["provider", "event", "labels"]
 const PLACEHOLDERS: ReadonlyArray<string> = ["title", "body", "url", "number", "repo"]
 
+/** The `key: value` lines of the front matter; a line that is not one, or a key that is unknown, throws. */
+const parseKeys = (head: string, bad: (reason: string) => OrqError): Map<string, string> => {
+  const values = new Map<string, string>()
+  for (const line of head.split(/\r?\n/)) {
+    if (line.trim() === "" || line.trim().startsWith("#")) continue
+    const kv = /^([A-Za-z_]+):\s*(.*)$/.exec(line)
+    if (!kv) throw bad(`front matter line "${line}" is not "key: value"`)
+    const key = kv[1] ?? ""
+    if (!KEYS.includes(key)) throw bad(`unknown key "${key}"; the keys are ${KEYS.join(", ")}`)
+    values.set(key, (kv[2] ?? "").trim())
+  }
+  return values
+}
+
+/** The labels of `labels: [a, b]`; anything else throws. */
+const parseLabels = (value: string, bad: (reason: string) => OrqError): ReadonlyArray<string> => {
+  const list = /^\[(.*)\]$/.exec(value)
+  const labels = list ? (list[1] ?? "").split(",").map((l) => l.trim().replace(/^(["'])(.*)\1$/, "$2")) : []
+  if (!list || labels.some((l) => l === "")) throw bad("labels must be a list like [orq, other]")
+  return labels
+}
+
 /** One file's text → its automation, or the reason it is bad. */
 export const parseAutomation = (file: string, text: string): Automation => {
   const bad = (reason: string) => new OrqError({ message: `${file}: ${reason}` })
   const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*))?$/.exec(text)
   if (!m) throw bad("no front matter; the file starts with --- lines around provider, event and labels")
-  const values = new Map<string, string>()
-  for (const line of (m[1] ?? "").split(/\r?\n/)) {
-    if (line.trim() === "" || line.trim().startsWith("#")) continue
-    const kv = /^([A-Za-z_]+):\s*(.*)$/.exec(line)
-    if (!kv) throw bad(`front matter line "${line}" is not "key: value"`)
-    const key = kv[1] as string
-    if (!KEYS.includes(key)) throw bad(`unknown key "${key}"; the keys are ${KEYS.join(", ")}`)
-    values.set(key, (kv[2] ?? "").trim())
-  }
+  const values = parseKeys(m[1] ?? "", bad)
   for (const key of KEYS) if (!values.has(key)) throw bad(`missing key "${key}"`)
   if (values.get("provider") !== "github") throw bad(`provider must be github, not "${values.get("provider")}"`)
   if (values.get("event") !== "issue_labeled") throw bad(`event must be issue_labeled, not "${values.get("event")}"`)
-  const list = /^\[(.*)\]$/.exec(values.get("labels") as string)
-  const labels = list ? (list[1] as string).split(",").map((l) => l.trim().replace(/^(["'])(.*)\1$/, "$2")) : []
-  if (!list || labels.some((l) => l === "")) throw bad("labels must be a list like [orq, other]")
+  const labels = parseLabels(values.get("labels") ?? "", bad)
   const template = (m[2] ?? "").trim()
   for (const [, name] of template.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g))
-    if (!PLACEHOLDERS.includes(name as string))
-      throw bad(`unknown placeholder {{${name}}}; the placeholders are ${PLACEHOLDERS.join(", ")}`)
+    if (!PLACEHOLDERS.includes(name ?? "")) throw bad(`unknown placeholder {{${name}}}; the placeholders are ${PLACEHOLDERS.join(", ")}`)
   return { file, labels, template }
 }
 

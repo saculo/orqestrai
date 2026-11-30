@@ -4,8 +4,8 @@
 // same whether the worktrees are on this machine or another.
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { Db } from "@orqestrai/core/db.ts"
-import { imageType, isTaskFilePath, OrqError, TASK_FILES } from "@orqestrai/core/domain.ts"
+import { imageType, isTaskFilePath, OrqError, TASK_FILES } from "@orqestrai/core/tasks/domain.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import page from "./dashboard/index.html"
@@ -31,7 +31,7 @@ const utf8 = new TextDecoder()
 
 /** What the page needs, from the database, in one call: every task with its last state note,
  * the message it waits on (when it waits) and its links. */
-const board = (db: Db["Service"]) =>
+const board = (db: TaskStore["Service"]) =>
   db.list.pipe(
     Effect.flatMap((tasks) =>
       Effect.forEach(tasks, (task) =>
@@ -46,7 +46,7 @@ const board = (db: Db["Service"]) =>
 
 export const dashboard = Layer.unwrap(
   Effect.gen(function* () {
-    const db = yield* Db
+    const db = yield* TaskStore
     const id = HttpRouter.params.pipe(Effect.map((p) => p.id ?? ""))
 
     return Layer.mergeAll(
@@ -77,7 +77,7 @@ export const dashboard = Layer.unwrap(
         Effect.gen(function* () {
           const params = yield* HttpRouter.params
           const name = params.name ?? ""
-          if (!(TASK_FILES as ReadonlyArray<string>).includes(name)) return yield* new OrqError({ message: `no ${name}.md` })
+          if (!TASK_FILES.some((file) => file === name)) return yield* new OrqError({ message: `no ${name}.md` })
           const content = yield* db.file(params.id ?? "", `${name}.md`)
           return HttpServerResponse.text(utf8.decode(content), { contentType: "text/markdown; charset=utf-8" })
         }).pipe(Effect.catch(notFound)),

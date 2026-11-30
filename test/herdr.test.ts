@@ -1,5 +1,6 @@
 // orq's task sessions in herdr-core, against a fake `hc` that logs its calls, lists the terminals
 // in terminals.json.
+
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import {
   chmodSync,
@@ -15,7 +16,9 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { Subprocess } from "bun"
 import { ORQ } from "./orq.ts"
+import { startServerOn } from "./server.ts"
 
 const FAKE_HC = `#!/usr/bin/env bash
 printf '%s|%s\\n' "\${HC_TERMINAL_ID:-}" "$*" >> "$FAKE_HC_DIR/log"
@@ -30,7 +33,7 @@ case "$1" in
 esac
 `
 
-let dir: string, repo: string
+let dir: string, repo: string, server: Subprocess
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -79,7 +82,7 @@ const spaceOpen = (space: string, label: string, address = `t-${space}`) =>
   aTerminal({ address, where: `${space} / 1` }, { "herdr.space": label })
 const running = (labels: Record<string, string> = {}) => aTerminal({ address: "t4", name: "orq-t-0001" }, labels)
 
-beforeEach(() => {
+beforeEach(async () => {
   terminals.length = 0
   dir = mkdtempSync(join(tmpdir(), "orq-herdr-"))
   repo = join(dir, "proj")
@@ -88,8 +91,12 @@ beforeEach(() => {
   sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"], repo)
   writeFileSync(join(dir, "hc"), FAKE_HC)
   chmodSync(join(dir, "hc"), 0o755)
+  server = await startServerOn(join(dir, "home"))
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  server.kill()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 const NOT_OPEN = /proj/
 

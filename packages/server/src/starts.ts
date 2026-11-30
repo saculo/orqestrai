@@ -2,7 +2,7 @@
 // task it names. On connect it names every GitHub task not yet started (status TODO); then each
 // GitHub task added later. One in-process notifier (Starts) is shared by the routes that add
 // tasks and by the stream. The server only names ids; it never runs a command.
-import { Db } from "@orqestrai/core/db.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Context, Effect, Layer, PubSub, Stream } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 
@@ -20,7 +20,7 @@ export class Starts extends Context.Service<
   static readonly layer = Layer.effect(
     Starts,
     Effect.gen(function* () {
-      const db = yield* Db
+      const db = yield* TaskStore
       const pubsub = yield* PubSub.unbounded<string>()
       const waiting = db.list.pipe(
         Effect.map((all) => all.filter((t) => t.worktree === null && t.status === "TODO" && t.source === "github").map((t) => t.id)),
@@ -40,8 +40,9 @@ export class Starts extends Context.Service<
 }
 
 /** Adds a GitHub issue as a backlog task and, when it is new, tells the watchers. */
-export const addIssue = (db: Db["Service"], starts: Starts["Service"]) => (issue: Parameters<Db["Service"]["addFromIssue"]>[0]) =>
-  db.addFromIssue(issue).pipe(Effect.tap((done) => (done.added ? starts.announce(done.id) : Effect.void)))
+export const addIssue =
+  (db: TaskStore["Service"], starts: Starts["Service"]) => (issue: Parameters<TaskStore["Service"]["addFromIssue"]>[0]) =>
+    db.addFromIssue(issue).pipe(Effect.tap((done) => (done.added ? starts.announce(done.id) : Effect.void)))
 
 export const startsRoute = Layer.unwrap(
   Effect.gen(function* () {

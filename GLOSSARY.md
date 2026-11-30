@@ -23,3 +23,12 @@
   name (`owner/name`, the only form the trigger accepts); `orq start` replaces it with the
   checkout's path from `[github] repos`. Code that runs git or reads files there must first
   check that it is a path (`orq clean` of a never-started task).
+- **Harness**: the program that runs a task session and its agent (Claude Code now; Antigravity
+  and pi later). orq starts it and pre-trusts the worktree for it. _Avoid_: agent (that word is
+  for the plugin's subagents: implementer, reviewer…), runner.
+- **Session host**: what keeps a task session alive and lets you attach to it (herdr-core
+  now). _Avoid_: terminal manager.
+- **Sandbox**: the command a task session runs inside, limiting what it can touch (Fence now,
+  or none). _Avoid_: container.
+- **TaskStore**: where orq-server keeps task state: tasks, events, links and task files (SQLite
+  now). Only orq-server uses it. _Avoid_: database (say *the state*), db.

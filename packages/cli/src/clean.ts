@@ -4,14 +4,14 @@
 // folder, and the out-of-scope notes triage wrote, so triage can still find them.
 import { cpSync, existsSync, mkdirSync } from "node:fs"
 import { basename, isAbsolute, join } from "node:path"
-import { OrqConfig } from "@orqestrai/core/config.ts"
-import { Db } from "@orqestrai/core/db.ts"
-import { OrqError, type Task } from "@orqestrai/core/domain.ts"
+import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { exec, run } from "@orqestrai/core/proc.ts"
+import { Harness } from "@orqestrai/core/sessions/harness.ts"
+import { OrqError, type Task } from "@orqestrai/core/tasks/domain.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect } from "effect"
 import { baseBranch } from "./git.ts"
 import { prOf, syncMerged } from "./pr.ts"
-import { untrust } from "./trust/index.ts"
 
 const refuse = (message: string) => Effect.fail(new OrqError({ message: `${message} Nothing was removed.` }))
 const OUT_OF_SCOPE = ".orqestrai/out-of-scope/"
@@ -48,41 +48,51 @@ const archive = (task: Task, worktree: string | null, home: string) =>
     return out
   })
 
-/** Returns what it removed or kept, one line each. */
-export const clean = (id: string) =>
+/** The branch's tip commit, as `git rev-parse` answers; code 1 when there is no branch to look for. */
+const branchTip = (task: Task) =>
+  // a GitHub task that never started has a GitHub name as its repo, not a folder: no branch to look for
+  isAbsolute(task.repo) && existsSync(task.repo)
+    ? run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${task.branch}`], task.repo)
+    : Effect.succeed({ code: 1, stdout: "" })
+
+/** Archives or checks the branch, removes the worktree, untrusts it, and deletes the branch. Returns one line per step. */
+const removeAll = (task: Task, tip: { code: number; stdout: string }, home: string) =>
   Effect.gen(function* () {
-    const { home } = yield* OrqConfig
-    const db = yield* Db
-    yield* syncMerged([yield* db.get(id)])
-    const task = yield* db.get(id)
-    if (task.status !== "MERGED" && task.status !== "DROPPED")
-      return yield* refuse(`${id} is ${task.status}. orq clean removes only a merged or dropped task.`)
-
-    // a GitHub task that never started has a GitHub name as its repo, not a folder: no branch to look for
-    const tip =
-      isAbsolute(task.repo) && existsSync(task.repo)
-        ? yield* run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${task.branch}`], task.repo)
-        : { code: 1, stdout: "" }
-    // a task that never started has no worktree: nothing on disk
     const worktree = task.worktree
-    const hasWorktree = worktree !== null && existsSync(worktree)
-    if (hasWorktree && (yield* exec("git", ["status", "--porcelain"], worktree)))
-      return yield* refuse(`${worktree} has uncommitted changes. Commit or remove them first.`)
-
     const done: string[] = []
     if (tip.code === 0) {
       if (task.status === "MERGED") yield* requireInPr(task, tip.stdout.trim())
       else done.push(`archived ${yield* archive(task, worktree, home)}`)
     }
-    if (hasWorktree) {
+    if (worktree !== null && existsSync(worktree)) {
       yield* exec("git", ["worktree", "remove", worktree], task.repo)
       done.push(`removed worktree ${worktree}`)
     }
-    if (worktree !== null) yield* untrust(worktree)
+    if (worktree !== null) yield* (yield* Harness).untrust(worktree)
     if (tip.code === 0) {
       yield* exec("git", ["branch", "-D", task.branch], task.repo)
       done.push(`removed branch ${task.branch}`)
     }
+    return done
+  })
+
+/** Returns what it removed or kept, one line each. */
+export const clean = (id: string) =>
+  Effect.gen(function* () {
+    const { home } = yield* OrqConfig
+    const db = yield* TaskStore
+    yield* syncMerged([yield* db.get(id)])
+    const task = yield* db.get(id)
+    if (task.status !== "MERGED" && task.status !== "DROPPED")
+      return yield* refuse(`${id} is ${task.status}. orq clean removes only a merged or dropped task.`)
+
+    const tip = yield* branchTip(task)
+    // a task that never started has no worktree: nothing on disk
+    const worktree = task.worktree
+    if (worktree !== null && existsSync(worktree) && (yield* exec("git", ["status", "--porcelain"], worktree)))
+      return yield* refuse(`${worktree} has uncommitted changes. Commit or remove them first.`)
+
+    const done = yield* removeAll(task, tip, home)
     yield* db.setState(id, task.step, task.status, `cleaned: ${done.join("; ") || "nothing left to remove"}`)
     return done
   })

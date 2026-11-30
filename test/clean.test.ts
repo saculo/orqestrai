@@ -1,12 +1,15 @@
 // After ship, through the command line: the merged state read from GitHub, and orq clean.
 // A fake `gh` on PATH stands for GitHub: FAKE_GH_STATE and FAKE_GH_HEAD set its answer.
+
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { Subprocess } from "bun"
 import { ORQ } from "./orq.ts"
+import { startServerOn } from "./server.ts"
 
-let dir: string, repo: string, home: string, fakeBin: string
+let dir: string, repo: string, home: string, fakeBin: string, server: Subprocess
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -52,7 +55,7 @@ const begin = (args: string[], ...rest: Parameters<typeof orq> extends [unknown,
   return { code: started.code, out: added.out + started.out, err: added.err + started.err }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "orq-clean-"))
   repo = join(dir, "proj")
   home = join(dir, "home")
@@ -80,8 +83,12 @@ printf '{"url":"%s","state":"%s","headRefOid":"%s"}' "$url" "$FAKE_GH_STATE" "$F
   chmodSync(join(fakeBin, "gh"), 0o755)
   git(["init", "-q", "-b", "main"], repo)
   git(["commit", "-q", "--allow-empty", "-m", "init"], repo)
+  server = await startServerOn(home)
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  server.kill()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe("the merged state, read from GitHub", () => {
   test("a merged PR makes the task MERGED, in orq ls and orq show", () => {

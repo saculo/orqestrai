@@ -1,7 +1,7 @@
 // Running other programs (git, hc). A non-zero exit is an OrqError.
 import { Effect, Stream } from "effect"
 import { ChildProcess } from "effect/process"
-import { OrqError } from "./domain.ts"
+import { OrqError } from "./tasks/domain.ts"
 
 export interface Output {
   readonly code: number

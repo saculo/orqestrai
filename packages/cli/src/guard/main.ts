@@ -3,6 +3,7 @@
 // Exit 2 blocks the call; the message on stderr goes back to the agent.
 import { spawnSync } from "node:child_process"
 import { homedir, tmpdir } from "node:os"
+import { parseHookInput } from "@orqestrai/core/sessions/adapters/claude-code/hook.ts"
 import { type BranchOf, decide, type HookInput } from "./decide.ts"
 
 export const gitBranch: BranchOf = (dir) => {
@@ -23,8 +24,7 @@ export const main = async () => {
 
   let input: HookInput
   try {
-    input = JSON.parse(raw) as HookInput
-    if (typeof input.tool_name !== "string" || typeof input.tool_input !== "object") throw new Error("not a tool call")
+    input = parseHookInput(raw)
   } catch (e) {
     console.error(`orqestrai guard: cannot read the hook input (${String(e)}); blocking to be safe.`)
     process.exit(2)

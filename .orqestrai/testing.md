@@ -13,6 +13,10 @@
   touches the real `~/.claude.json`; `test/herdr.test.ts` gives each test its own
   `CLAUDE_CONFIG_DIR` and asserts the trust entries there.
 - **orq's settings:** `test/orq.ts` sets `ORQ_CONFIG` to `test/no-config.toml`.
+- **orq-server:** `orq` has no state without it (ADR 0003). A CLI test that touches state starts
+  one with `startServerOn(<its ORQ_DATA>)` (`test/server.ts`) in its setup and kills it after;
+  `orq` finds it at `<data>/orq.sock` with no `server` setting. Keep the temp path short: a
+  Unix socket path must stay below ~104 bytes.
 - **Long-running commands** (`orq watch`, `test/watch.test.ts`): spawn the process, poll the
   observable state (`orq show`, the fake hc's log) until a deadline, kill it in `afterEach`.
   `ORQ_WATCH_RETRY` (seconds) shortens the reconnect wait. `startServer`'s `triggerPort` and

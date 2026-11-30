@@ -2,14 +2,14 @@
 // the backlog first; starting gives it its worktree, REQUEST.md and session.
 import { mkdirSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
-import { OrqConfig } from "@orqestrai/core/config.ts"
-import { Db } from "@orqestrai/core/db.ts"
-import { headline, OrqError, type Source, slugify, type Task } from "@orqestrai/core/domain.ts"
+import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { run } from "@orqestrai/core/proc.ts"
+import { openSession } from "@orqestrai/core/sessions/session.ts"
+import { headline, OrqError, type Source, slugify, type Task } from "@orqestrai/core/tasks/domain.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Config, Effect } from "effect"
 import { syncFilesOrWarn } from "./files.ts"
 import { addWorktree, baseBranch, fetchBase, projectSpace, requireRef } from "./git.ts"
-import { openSession } from "./herdr.ts"
 
 export interface AddOptions {
   /** the playbook the task runs; without, the session chooses */
@@ -26,14 +26,17 @@ export interface AddOptions {
 export const parseRepos = (spec: string) =>
   spec
     .split(",")
-    .map((pair) => pair.trim().split("=", 2) as [string, string])
+    .map((pair): [string, string] => {
+      const [repo = "", checkout = ""] = pair.trim().split("=", 2)
+      return [repo, checkout]
+    })
     .filter(([repo, checkout]) => repo && checkout)
 
 /** Task id, row, the request as its stored REQUEST.md and its origin link, for the project at `root`.
  * No branch, worktree or session yet: that is `startTask`. */
 export const addTask = (root: string, request: string, { playbook, source, title = request, origin }: AddOptions = {}) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const db = yield* TaskStore
     const base = yield* baseBranch(root)
     yield* requireRef(root, base)
     const task = yield* db.create({
@@ -77,7 +80,7 @@ const makeWorktree = (checkout: string, branch: string, worktree: string, base: 
 export const startTask = (id: string) =>
   Effect.gen(function* () {
     const { home } = yield* OrqConfig
-    const db = yield* Db
+    const db = yield* TaskStore
     const task = yield* db.get(id)
     if (task.worktree !== null) return yield* new OrqError({ message: `${id} is already started; orq resume ${id}` })
     const block = (message: string) => db.setState(id, task.step, "BLOCKED", headline(message), message)

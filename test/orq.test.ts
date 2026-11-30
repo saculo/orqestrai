@@ -1,11 +1,14 @@
 // orq through its seam: the command line. Each test gets a fresh repo and ORQ_DATA.
+
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { Subprocess } from "bun"
 import { ORQ } from "./orq.ts"
+import { startServerOn } from "./server.ts"
 
-let dir: string, repo: string, home: string
+let dir: string, repo: string, home: string, server: Subprocess
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -35,15 +38,19 @@ const worktreeOf = (id: string) => {
   return m[1].trim()
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "orq-test-"))
   repo = join(dir, "proj")
   home = join(dir, "home")
   mkdirSync(repo)
   sh(["git", "init", "-q", "-b", "main"], repo)
   sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"], repo)
+  server = await startServerOn(home)
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  server.kill()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe("orq --version", () => {
   test("prints the version of this release", () => {
@@ -300,11 +307,20 @@ test("orq ls lists every task", () => {
   expect(out).toContain("second")
 })
 
-test("the state is one SQLite file in ORQ_DATA, made on first use; orq init never makes it", () => {
-  expect(orq(["init"]).code).toBe(0)
-  expect(existsSync(join(home, "state.db"))).toBe(false)
-  begin(["new", "first"])
-  expect(existsSync(join(home, "state.db"))).toBe(true)
+test("B2: with orq-server started on ORQ_DATA and no server setting, orq new then orq ls go through <data>/orq.sock", () => {
+  expect(existsSync(join(home, "orq.sock"))).toBe(true)
+  expect(orq(["new", "first"]).code).toBe(0)
+  expect(orq(["ls"]).out).toContain("T-0001")
+})
+
+test("B3: without an orq-server, a command that needs the state says how to start it and makes no state file; orq init works", () => {
+  const empty = join(dir, "empty")
+  const r = orq(["ls"], repo, { ORQ_DATA: empty })
+  expect(r.code).not.toBe(0)
+  expect(r.err).toContain(`no orq-server at ${join(empty, "orq.sock")}; start it: orq-server`)
+  expect(existsSync(join(empty, "state.db"))).toBe(false)
+  expect(orq(["init"], repo, { ORQ_DATA: empty }).code).toBe(0)
+  expect(existsSync(join(empty, "state.db"))).toBe(false)
 })
 
 test("parallel runs never share an id", async () => {

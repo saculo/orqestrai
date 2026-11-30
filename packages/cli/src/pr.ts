@@ -2,9 +2,9 @@
 // with gh and records it as the task's gh-pr link (the dashboard shows that link).
 // orq never merges. It only reads whether you did.
 
-import { Db } from "@orqestrai/core/db.ts"
-import type { Task } from "@orqestrai/core/domain.ts"
 import { run } from "@orqestrai/core/proc.ts"
+import type { Task } from "@orqestrai/core/tasks/domain.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect, Option, Schema } from "effect"
 
 export const PR_LINK = "gh-pr"
@@ -26,7 +26,7 @@ export const viewPr = (repo: string, ref: string) =>
  * may have a new one: that one is recorded and used. Null when it has none yet. */
 export const prOf = (task: Task) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const db = yield* TaskStore
     const linked = (yield* db.links(task.id)).filter((l) => l.kind === PR_LINK).at(-1)?.ref
     let pr = yield* viewPr(task.repo, linked ?? task.branch)
     if (linked && pr?.state === "CLOSED") {
@@ -43,7 +43,7 @@ const FINISHED = new Set(["MERGED", "DROPPED"])
  * the step that opens the PR. */
 export const syncMerged = (tasks: ReadonlyArray<Task>) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const db = yield* TaskStore
     yield* Effect.forEach(
       tasks.filter((t) => t.step === "ship" && !FINISHED.has(t.status)),
       (t) =>

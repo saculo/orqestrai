@@ -4,15 +4,18 @@
 import { existsSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { BunRuntime, BunServices } from "@effect/platform-bun"
-import { OrqConfig } from "@orqestrai/core/config.ts"
-import { Db } from "@orqestrai/core/db.ts"
-import { headline, OrqError, STATUSES, STEPS, stamp, TaskType, TEMPLATES } from "@orqestrai/core/domain.ts"
+import { OrqConfig } from "@orqestrai/core/config/config.ts"
+import { ClaudeCodeHarness } from "@orqestrai/core/sessions/adapters/claude-code/harness.ts"
+import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
+import { PrefixSandbox } from "@orqestrai/core/sessions/adapters/sandbox-prefix/sandbox.ts"
+import { closeSession, openSession } from "@orqestrai/core/sessions/session.ts"
+import { headline, OrqError, STATUSES, STEPS, stamp, TaskType, TEMPLATES } from "@orqestrai/core/tasks/domain.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Console, Effect, Layer, Option } from "effect"
 import { Argument, CliError, Command, Flag } from "effect/cli"
 import { clean } from "./clean.ts"
 import { syncFilesOrWarn } from "./files.ts"
 import { baseBranch, projectSpace, topLevel } from "./git.ts"
-import { closeSession, openSession } from "./herdr.ts"
 import { install } from "./init.ts"
 import { syncMerged } from "./pr.ts"
 import { addTask, startTask } from "./task.ts"
@@ -84,7 +87,7 @@ const start = Command.make("start", { id }, ({ id }) =>
 
 const resume = Command.make("resume", { id }, ({ id }) =>
   Effect.gen(function* () {
-    const task = yield* (yield* Db).get(id)
+    const task = yield* (yield* TaskStore).get(id)
     if (task.worktree === null) return yield* new OrqError({ message: `${id} is not started; run orq start ${id}` })
     if (!existsSync(task.worktree)) return yield* new OrqError({ message: `worktree ${task.worktree} is gone` })
     yield* Console.log(yield* openSession(id, task.worktree, yield* baseBranch(task.repo), yield* projectSpace(task.repo)))
@@ -105,7 +108,7 @@ const setState = Command.make(
   },
   ({ id, step, status, note, playbook }) =>
     Effect.gen(function* () {
-      const db = yield* Db
+      const db = yield* TaskStore
       if (Option.isSome(playbook)) yield* db.setType(id, playbook.value)
       // a longer note is a message: the headline is the state note, the whole text is kept for the dashboard
       const message = note.includes("\n") || status === "WAITING FOR ME" || status === "BLOCKED" ? note : undefined
@@ -118,7 +121,7 @@ const setState = Command.make(
 
 const show = Command.make("show", { id }, ({ id }) =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const db = yield* TaskStore
     yield* syncMerged([yield* db.get(id)])
     const task = yield* db.get(id)
     const fields = Object.entries(task).map(([k, v]) => [k, v instanceof Date ? stamp(v) : String(v)] as const)
@@ -133,7 +136,7 @@ const show = Command.make("show", { id }, ({ id }) =>
 
 const ls = Command.make("ls", {}, () =>
   Effect.gen(function* () {
-    const db = yield* Db
+    const db = yield* TaskStore
     yield* syncMerged(yield* db.list)
     for (const t of yield* db.list)
       yield* Console.log(`${t.id}  ${t.step.padEnd(6)}  ${t.status.padEnd(14)}  ${t.title.slice(0, 50).padEnd(50)}  ${stamp(t.updated_at)}`)
@@ -165,7 +168,10 @@ const orq = Command.make("orq").pipe(
   Command.withSubcommands([init, newTask, start, resume, ls, show, setState, createArtifact, cleanTask, trigger, watch]),
 )
 
-const AppLayer = OrqConfig.layer.pipe(Layer.provideMerge(BunServices.layer))
+/** Where orq picks its session adapters: Claude Code, the command-prefix sandbox, hc. */
+const SessionLayer = Layer.mergeAll(ClaudeCodeHarness, PrefixSandbox, HcSessionHost)
+
+const AppLayer = SessionLayer.pipe(Layer.provideMerge(OrqConfig.layer.pipe(Layer.provideMerge(BunServices.layer))))
 
 Command.run(orq, { version: VERSION }).pipe(
   Effect.tapError((e) => (CliError.isCliError(e) ? Effect.void : Console.error(`orq: ${e.message}`))),

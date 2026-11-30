@@ -46,7 +46,7 @@ with the playbook descriptions, picks one and records it (`orq set-state <id> tr
 "IN PROGRESS" --playbook <name>`), or asks you when none fits clearly or two do. You can set
 it yourself: `orq new --playbook <name>`. A task that turns out to be of another kind
 stops and asks before it switches. A new playbook is one new skill; it reuses the step
-skills, and steps are the ones in `packages/core/src/domain.ts`.
+skills, and steps are the ones in `packages/core/src/tasks/domain.ts`.
 
 There is one playbook now, **feature**, the flow below.
 
@@ -382,12 +382,18 @@ Code is DDD-ish where it pays: one bounded context = its own files and glossary.
 
 ### Topology
 
-orq knows no machines. One setting decides how the pieces find each other: `server`.
+orq knows no machines. There is always one `orq-server`, and `orq` always reaches task
+state through it; it never opens the SQLite file. One setting says where the server is:
+`server`.
 
-- **No `server`** (one machine: a laptop or one server): orq keeps its state in a local
-  SQLite file. There is no server process.
-- **`server` set** (several machines): one machine runs `orq-server`, as a process, a
-  container or anything else; every other machine points `server` at it.
+- **One machine** (a laptop or one server): run `orq-server` with no flags. It listens on
+  the socket `<data>/orq.sock`, which is the default of `server`. You set nothing.
+- **Several machines**: one machine runs `orq-server`, as a process, a container or
+  anything else, on a socket, a TCP address or both; every other machine sets `server` to
+  its URL.
+- **No server running**: a command that needs state fails with "no orq-server at <path>;
+  start it: orq-server". `orq` never starts the server itself. `orq init`,
+  `orq create-artifact`, `orq guard` and `orq trigger github` need no server.
 
 The pieces:
 
@@ -396,7 +402,7 @@ The pieces:
   sandbox command you choose (or none). It stays alive with nobody watching; you attach
   with `hc attach` or the Herdr app (desktop or phone, over SSH) at any time. No
   fleet-level agent in v1.
-- **orq-server** (optional): the state for every machine, over HTTP, and the dashboard. It
+- **orq-server**: the state for every machine, over HTTP, and the dashboard. It
   only touches its database and never runs a command.
 - **The app under test**: started by the verifier, or deployed by something else (a
   preview). The project's `verify-<surface>` skill says which (§5).
@@ -405,6 +411,25 @@ Required: Claude Code, Bun, git, `gh` (GitHub) and herdr-core (`hc`). A sandbox,
 machine, containers, Kubernetes and CI are optional; orqestrai does not know about them.
 My own setup (servers, k3s, Argo CD, OpenBao, Tailscale, a home repo of shared skills)
 is my own repositories' business, not orqestrai's.
+
+### Ports and adapters
+
+Core (`packages/core/src/`) is divided by domain area. Where it needs the outside world, it
+talks to a **port**, an interface; an **adapter** implements it. Each program's entry picks
+the adapters (`orq`: `packages/cli/src/cli.ts`; `orq-server`: its server entry). Only
+adapters and entries import an adapter; lint checks it. git and `gh` stay plain code, not
+ports. Code rules are in `CODING_STANDARDS.md`.
+
+| Port | What it does | Adapter now | Where |
+|---|---|---|---|
+| TaskStore | orq-server's storage of tasks, events, links and files | SQLite | `tasks/store.ts`; `tasks/adapters/sqlite/` |
+| Harness | the session command, pre-trust and its removal; reads the guard hook's input | Claude Code | `sessions/harness.ts`; `sessions/adapters/claude-code/` |
+| Sandbox | wraps the session command | the `sandbox` setting's words (e.g. `fence --`) | `sessions/sandbox.ts`; `sessions/adapters/sandbox-prefix/` |
+| SessionHost | opens and closes a task's session | herdr-core (`hc`) | `sessions/host.ts`; `sessions/adapters/hc/` |
+
+Other areas: `config/` (settings and environment) and `tasks/` (the task model, shared rules,
+the HTTP contract, the CLI's client). Only orq-server uses the TaskStore. Postgres or Neon
+would be another adapter.
 
 ### Parts and install
 
@@ -416,11 +441,11 @@ packages (`packages/`): `core` (the state and its API, shared, not published), `
 |---|---|---|
 | The CLI | `bun add -g orqestrai` (npm; one bundled file, core in it) | `orq …` |
 | Skills, agents, the guard hook | `claude plugin install orq@orqestrai` (user scope), or the plugin in a project's committed `.claude/settings.json` | Claude Code |
-| The server (optional) | the image `ghcr.io/saculo/orqestrai:<version>`, or `orq-server-linux-x64` from the release | `orq-server` |
+| The server | the image `ghcr.io/saculo/orqestrai:<version>`, or `orq-server-linux-x64` from the release | `orq-server` |
 
 A tag `v<version>` publishes the CLI to npm, both binaries to the release and the server's
 image to GHCR. The CLI and the server share core, so they always agree on the API
-(`packages/core/src/api.ts`). The plugin needs `orq` on PATH: its hook and its skills run
+(`packages/core/src/tasks/api.ts`). The plugin needs `orq` on PATH: its hook and its skills run
 it by name. A project can also keep its own
 skills, agents and hooks in its `.claude/`; that works with or without anything else.
 
@@ -430,11 +455,11 @@ All of orq's settings are in one file, `~/.config/orqestrai/config.toml` (`ORQ_C
 names another). You edit it by hand. Every key is optional:
 
 ```toml
-server   = "http://orq.example:7400"    # unset: local SQLite, no server
+server   = "http://orq.example:7400"    # unset: the socket <data>/orq.sock
 sandbox  = "fence --"                   # a command prefix for task sessions; unset: none
 add_dirs = ["~/shared-skills"]          # more directories for every task session (--add-dir)
 model    = "opus"                       # the task session's model
-data     = "~/.orqestrai"               # worktrees, archive, the local SQLite file
+data     = "~/.orqestrai"               # worktrees, archive, the SQLite file (orq-server's), the default socket
 hc       = "hc"                         # the herdr-core command, which keeps the task sessions
 
 [github]
@@ -448,8 +473,8 @@ example a home directory whose `CLAUDE.md` lists your projects).
 - **Secrets are never in this file**, so sessions can read the config.
 - An environment variable `ORQ_<KEY>` overrides a key, for tests and containers
   (`ORQ_SERVER`, `ORQ_SANDBOX`, `ORQ_DATA`, …; `[github]` is
-  `ORQ_GITHUB_REPOS=me/app=/path,…`). `packages/core/src/settings.ts` reads the file into these variables at start, and the rest of orq
-  reads only variables. A key orq does not know is an error, so a typo is not ignored.
+  `ORQ_GITHUB_REPOS=me/app=/path,…`). `packages/core/src/config/settings.ts` reads the file into these variables at start, and the rest of orq
+  reads only variables (`config/` is the only reader of `process.env`, plus `orq guard`'s entry). A key orq does not know is an error, so a typo is not ignored.
 - What belongs to a project is in the project: `.orqestrai/config.toml` (base branch),
   written by `orq init`, and the `## Checks` of its `AGENTS.md` files.
 
@@ -458,7 +483,7 @@ example a home directory whose `CLAUDE.md` lists your projects).
 TypeScript on Bun, with Effect 4 (`packages/cli/src/`, on `packages/core/src/`). Rule:
 **the code does mechanics only** — ids, state, worktrees, sessions. Routing, gates, step
 order and the choice of playbook stay in the skills. Size budget: about 150 lines per
-module. `packages/core/src/domain.ts` is the one definition of
+module. `packages/core/src/tasks/domain.ts` is the one definition of
 steps, statuses and task fields. Tests drive the CLI (`test/`).
 
 The plugin `orq` (`plugin/`; the repository is its marketplace,
@@ -481,13 +506,15 @@ Skills and agents are named `orq:<name>` (`/orq:task`); the folder name is the n
 | `orq ls`                   | lists tasks and status; reads merged PRs from `gh`          |
 | `orq clean <id>`           | ends a merged or dropped task's session, removes its worktree and branch |
 
-**Server and clients.** `orq-server` (`packages/server/`) offers the `Db` service as an
-HTTP API (`packages/core/src/api.ts`, Effect's `HttpApi`), on a Unix socket, a TCP
-address or both, and the dashboard at `/`. With `server` set (a socket path or a URL),
-the CLI uses the API's generated client (`packages/core/src/remote.ts`).
-Without it, orq opens the local SQLite file itself. Task sessions in a sandbox use a server
-even on one machine (a socket, the server outside the sandbox), so the state is never
-writable from inside it. Over TCP the server does not
+**Server and clients.** `orq-server` (`packages/server/`) offers the TaskStore as an
+HTTP API (`packages/core/src/tasks/api.ts`, Effect's `HttpApi`), on a Unix socket, a TCP
+address or both, and the dashboard at `/`. With no `--socket` and no `--port` it listens on
+`<data>/orq.sock`. The CLI always uses the API's generated client
+(`packages/core/src/tasks/client.ts`); `server` (a socket path or a URL) says where, and
+defaults to that socket. The server runs outside any sandbox, so the state is never
+writable from inside one: sessions only talk to the socket. `orq watch` fails with the
+same "no orq-server" message when its first connect finds no server; after that it
+reopens a dropped stream. Over TCP the server does not
 authenticate callers: put it where only your machines reach it.
 
 Skills and agents reach orq only through the CLI, over Bash. There is no MCP server: one way
@@ -495,6 +522,9 @@ in keeps the commands, the guard and the tests the same for every caller.
 
 ### Sessions
 
+- A session starts through three ports (see Ports and adapters): the Harness gives the
+  command, the Sandbox wraps it, the SessionHost opens the terminal. `sessions/session.ts`
+  does this for open and close.
 - orq starts sessions with no parent terminal (`--outlive-parent`, no `HC_TERMINAL_ID`), so
   a session started from another one outlives it. You answer a session by typing in it
   (the Herdr app, or `hc attach orq-t-0001`).
@@ -569,14 +599,17 @@ Project-wide knowledge stays where tools expect it: `docs/adr/`, `GLOSSARY.md`,
 
 ### Harnesses
 
-**Claude Code only** for now. pi may come later; then the guard's decision logic stays
-plain TS (no `bun:*` imports), because pi loads extensions under Node.
+**Claude Code only** for now: one Harness adapter (`sessions/adapters/claude-code/`).
+Antigravity and pi may come later, each as a new Harness adapter. The plugin (skills,
+agents, the guard hook) stays in Claude Code's format; moving it to the Agent Plugins
+standard (agent-plugins.org) comes with the second harness. The guard's decision logic
+stays plain TS (no `bun:*` imports), because pi loads extensions under Node.
 
 ### State
 
 - Content: Markdown files + git.
-- Index: one **SQLite** file, `<data>/state.db`, opened by `orq-server` or, without a server,
-  by the CLI itself (`bun:sqlite`). No database to install. A transaction takes the write
+- Index: one **SQLite** file, `<data>/state.db`, opened only by `orq-server`
+  (`bun:sqlite`), through the TaskStore's SQLite adapter. No database to install. A transaction takes the write
   lock (`BEGIN IMMEDIATE`), so parallel runs wait their turn and never share an id.
   `tasks(id, repo, title, branch, worktree, step, status, type, source, created_at, updated_at)`,
   `events(seq, task_id, at, kind, detail)`, `task_links(seq, task_id, kind, ref, role)` and
@@ -586,9 +619,9 @@ plain TS (no `bun:*` imports), because pi loads extensions under Node.
   `cli`, `github`, and `slack` for tasks from the Slack bridge orq once had) are checked by the database too.
   - Several machines share one state through `orq-server`, the only process that opens the
     file.
-  - Nothing opens it until a command needs state, so `orq guard` and `orq init` work
-    without one.
-  - The schema is **migrations**: numbered files in `packages/core/src/migrations/`, run in order and
+  - `orq guard`, `orq init`, `orq create-artifact` and `orq trigger github` need no
+    server, so they never touch it.
+  - The schema is **migrations**: numbered files in `packages/core/src/tasks/adapters/sqlite/migrations/`, run in order and
     recorded. A merged migration is frozen; a change is a new file.
   - Tests use a fresh file per test. No containers.
 - The task holds only what is orqestrai's own. Everything outside — the GitHub issue,

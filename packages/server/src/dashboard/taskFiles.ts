@@ -17,7 +17,7 @@ export const fileTabs = (written: ReadonlyMap<FileName, string | null>) =>
 export const latestFile = (written: ReadonlyMap<FileName, string | null>): FileName =>
   [...FILE_NAMES].reverse().find((name) => written.has(name)) ?? "REQUEST"
 
-const isFileName = (name: string): name is FileName => (FILE_NAMES as ReadonlyArray<string>).includes(name)
+const isFileName = (name: string): name is FileName => FILE_NAMES.some((file) => file === name)
 
 const hasScheme = (url: string) => /^[a-z][a-z0-9+.-]*:/i.test(url)
 

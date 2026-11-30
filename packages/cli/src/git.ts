@@ -2,8 +2,8 @@
 
 import { existsSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
-import { OrqError } from "@orqestrai/core/domain.ts"
 import { exec, run } from "@orqestrai/core/proc.ts"
+import { OrqError } from "@orqestrai/core/tasks/domain.ts"
 import { Effect, Option, Schema } from "effect"
 
 export const topLevel = (cwd?: string) =>

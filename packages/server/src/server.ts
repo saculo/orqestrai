@@ -1,13 +1,15 @@
-// orq-server: the one process that opens the state file when the CLI runs on other machines.
-// The CLI calls its HTTP API (core's api.ts) with ORQ_SERVER set. It listens on a Unix socket, a
-// TCP port, or both; it serves the dashboard at / too. The handlers only touch the database;
+// orq-server: the one process that opens the state file. The CLI calls its HTTP API (core's
+// api.ts). It listens on a Unix socket, a TCP port, or both (with neither flag: <data>/orq.sock);
+// it serves the dashboard at / too. The handlers only touch the database;
 // the server never runs a command.
-import { resolve } from "node:path"
+import { join, resolve } from "node:path"
 import { BunHttpServer } from "@effect/platform-bun"
-import { OrqApi } from "@orqestrai/core/api.ts"
-import { Db } from "@orqestrai/core/db.ts"
-import { OrqError } from "@orqestrai/core/domain.ts"
-import { Direct } from "@orqestrai/core/state.ts"
+import { OrqConfig } from "@orqestrai/core/config/config.ts"
+import { Database } from "@orqestrai/core/tasks/adapters/sqlite/sqlite.ts"
+import { SqliteTaskStore } from "@orqestrai/core/tasks/adapters/sqlite/store.ts"
+import { OrqApi } from "@orqestrai/core/tasks/api.ts"
+import { OrqError } from "@orqestrai/core/tasks/domain.ts"
+import { TaskStore } from "@orqestrai/core/tasks/store.ts"
 import { Effect, Layer, Option } from "effect"
 import { Command, Flag } from "effect/cli"
 import { HttpRouter } from "effect/http"
@@ -16,11 +18,14 @@ import { dashboard, enterPageDir, PAGE } from "./dashboard.ts"
 import { addIssue, Starts, startsRoute } from "./starts.ts"
 import { trigger } from "./trigger.ts"
 
+/** The state service of orq-server: TaskStore on the open, migrated SQLite file. This entry picks the adapter. */
+const Direct = SqliteTaskStore.pipe(Layer.provideMerge(Database))
+
 const tasks = HttpApiBuilder.group(
   OrqApi,
   "tasks",
   Effect.fnUntraced(function* (handlers) {
-    const db = yield* Db
+    const db = yield* TaskStore
     const add = addIssue(db, yield* Starts)
     return handlers.handleAll({
       create: ({ payload }) => db.create(payload),
@@ -79,26 +84,25 @@ export const server = Command.make(
       Flag.withDescription("with --port or --trigger-port: the address to listen on"),
     ),
   },
-  ({ socket, port, host, triggerPort }) => {
-    // both at once: the sessions on the socket, a browser (the dashboard) on the port
-    const listens: Array<Listen> = [
-      ...Option.toArray(Option.map(socket, (unix) => ({ unix: resolve(unix) }))),
-      ...Option.toArray(Option.map(port, (port) => ({ host, port }))),
-    ]
-    if (listens.length === 0) return Effect.fail(new OrqError({ message: "orq-server needs --socket <path>, --port <n> or both" }))
-    const token = process.env.ORQ_TRIGGER_TOKEN ?? ""
-    if (Option.isSome(triggerPort) && token === "")
-      return Effect.fail(new OrqError({ message: "orq-server --trigger-port needs ORQ_TRIGGER_TOKEN" }))
-    const triggers = Option.toArray(Option.map(triggerPort, (p) => serveTrigger(host, p, token)))
-    return Effect.gen(function* () {
-      yield* Db // opens the state file while relative paths still mean what they meant
+  ({ socket, port, host, triggerPort }) =>
+    Effect.gen(function* () {
+      const { home, triggerToken: token } = yield* OrqConfig
+      if (Option.isSome(triggerPort) && token === "")
+        return yield* Effect.fail(new OrqError({ message: "orq-server --trigger-port needs ORQ_TRIGGER_TOKEN" }))
+      const triggers = Option.toArray(Option.map(triggerPort, (p) => serveTrigger(host, p, token)))
+      yield* TaskStore // opens the state file while relative paths still mean what they meant
+      // both at once: the sessions on the socket, a browser (the dashboard) on the port
+      const given: Array<Listen> = [
+        ...Option.toArray(Option.map(socket, (unix) => ({ unix: resolve(unix) }))),
+        ...Option.toArray(Option.map(port, (port) => ({ host, port }))),
+      ]
+      const listens: Array<Listen> = given.length === 0 ? [{ unix: join(home, "orq.sock") }] : given
       enterPageDir()
       yield* Effect.all(
         [...listens.map(serveApi), ...triggers].map((l) => Layer.launch(l)),
         { concurrency: "unbounded", discard: true },
       ).pipe(Effect.mapError((e) => new OrqError({ message: `orq-server: ${e.message}` })))
-    })
-  },
+    }),
 ).pipe(
   Command.withDescription("orqestrai's state over HTTP, for the CLI on other machines, and the dashboard at /"),
   Command.provide(Starts.layer.pipe(Layer.provideMerge(Direct))),
