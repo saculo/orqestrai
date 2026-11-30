@@ -1,0 +1,62 @@
+packages/cli/src/task.ts:4:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ✖ Some imports or exports are not organized.
+  
+    2 │ // the backlog first; starting gives it its worktree, REQUEST.md and session.
+    3 │ import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
+  > 4 │ void HcSessionHost
+      │ ^^^^^^^^^^^^^^^^^^
+  > 5 │ import { mkdirSync, writeFileSync } from "node:fs"
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    6 │ import { basename, join } from "node:path"
+    7 │ import { OrqConfig } from "@orqestrai/core/config/config.ts"
+  
+  ℹ This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    2 │ // the backlog first; starting gives it its worktree, REQUEST.md and session.
+    3 │ import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
+  > 4 │ void HcSessionHost
+      │ ^^^^^^^^^^^^^^^^^^
+    5 │ import { mkdirSync, writeFileSync } from "node:fs"
+    6 │ import { basename, join } from "node:path"
+  
+  ℹ This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    3 │ import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
+    4 │ void HcSessionHost
+  > 5 │ import { mkdirSync, writeFileSync } from "node:fs"
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    6 │ import { basename, join } from "node:path"
+    7 │ import { OrqConfig } from "@orqestrai/core/config/config.ts"
+  
+  ℹ Safe fix: Organize imports and exports (Biome)
+  
+      2   2 │   // the backlog first; starting gives it its worktree, REQUEST.md and session.
+      3   3 │   import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
+          4 │ + 
+      4   5 │   void HcSessionHost
+          6 │ + 
+      5   7 │   import { mkdirSync, writeFileSync } from "node:fs"
+      6   8 │   import { basename, join } from "node:path"
+  
+
+packages/cli/src/task.ts:3:31 lint/style/noRestrictedImports ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ✖ Only an adapter or a program entry may import an adapter.
+  
+    1 │ // Adding a task (`orq new`) and starting it (`orq start`): a task is added to
+    2 │ // the backlog first; starting gives it its worktree, REQUEST.md and session.
+  > 3 │ import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
+      │                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    4 │ void HcSessionHost
+    5 │ import { mkdirSync, writeFileSync } from "node:fs"
+  
+
+Checked 91 files in 2s. No fixes applied.
+Found 2 errors.
+ci ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ✖ Some errors were emitted while running checks.
+  
+
+exit 1
