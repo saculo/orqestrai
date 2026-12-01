@@ -648,8 +648,9 @@ stays plain TS (no `bun:*` imports), because pi loads extensions under Node.
   inside the compiled binary too). The page keeps its logic in plain, tested modules
   (`serverApi.ts`, `tasks.ts`, `board.ts`, `taskFiles.ts`, `hooks.ts`) and draws with small
   components named for what they show (`components/`: `NeedsYou`, `TaskBoard`, `TaskPanel`,
-  `TaskFileViewer`, `Timeline`…). Read-only: a board by step, "needs you" on top with the
-  whole message (`orq set-state` keeps a waiting note as a `message` event), and per task its files, the verify
+  `TaskFileViewer`, `Timeline`…). Read-only: a board by status (columns TODO, IN PROGRESS,
+  WAITING, DONE, the same for every playbook; each card with its playbook and step), "needs
+  you" on top with the whole message (`orq set-state` keeps a waiting note as a `message` event), and per task its files, the verify
   screenshots and the timeline. The files come from the database: whenever a step reports
   (`orq new`, `orq set-state`) the CLI sends what changed in the task's folder
   (`packages/cli/src/files.ts`; only `<NAME>.md` task files and images under `evidence/`, at most 60
