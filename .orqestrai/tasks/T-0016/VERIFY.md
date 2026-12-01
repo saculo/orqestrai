@@ -1,7 +1,7 @@
 ---
 id: T-0016
 status: passed
-round: 2
+round: 3
 ---
 
 # Verify: research playbook, research step, orq set-request
@@ -79,6 +79,45 @@ No failing items from the gate or the review. V3 is manual (Q15): the user check
 
 Root causes: none
 
+## Round 3
+
+After PR #41's comment (Q16, Q17): W3.1, the board by status.
+
+### Quality gate
+| Command | Result | Evidence |
+|---------|--------|----------|
+| `bun run check` | pass | `tsc --noEmit`, exit 0 |
+| `bunx biome ci .` | pass | "Checked 93 files … No fixes applied." |
+| `bun test --timeout 60000` | pass | 198 pass, 0 fail, 547 expect() calls [583.54s], on f7bdf18's code |
+
+### Checks (verifier)
+| Check | Claim | Verdict | Evidence |
+|-------|-------|---------|----------|
+| V1 | AC1-AC5, AC9 | VERIFIED (by the gate) | B1-B7 in the test run above; kind integration (impl) |
+| V2 | AC6 | manual | for the user at the PR |
+| V3 | AC7 | manual | Q15: the user reads the docs diff at the PR |
+| V4 | AC8 | manual | for the user after the deploy |
+
+### Review (reviewer)
+**Hypotheses:** migration 0005 losing rows (not confirmed, B7); the status board putting a
+backlog, BLOCKED or long-finished task in the wrong column (code right, test weak: R6);
+`setRequest`'s not-started check outside the claim (not confirmed); AC4's client or server
+path missing (not confirmed).
+
+**Prior findings:** R4 and R5 still open (non-blocking, unchanged).
+
+| # | Axis | Finding | Confidence | Blocking | Where |
+|---|------|---------|------------|----------|-------|
+| R4 | Standards | Still open: `setRequest`'s doc comment sits between `setType`'s and `setType`. | 90 | no | packages/core/src/tasks/store.ts:35-39 |
+| R6 | Standards (test) | B6's name says "a not started task is in TODO", but no task in its fixture is unstarted; the backlog test only checks the unstarted task is in some column. | 85 | no | test/dashboard-view.test.ts:39,66 |
+| R5 | Standards | Still open: `startTask` reads `task.branch` before the `db.start` claim. | 75 | no | packages/cli/src/task.ts:82-95 |
+
+### Outcome
+No failing items. Passed.
+
+Root causes: none
+
 ## For the PR body
 - R4: `setType`'s doc comment sits above `setRequest` in `tasks/store.ts` (cosmetic).
 - R5: a `set-request` racing an `orq start` on the same backlog task can leave the branch name in the state different from the git branch (narrow: a person runs both at once).
+- R6: the B6 test does not pin that an unstarted (backlog) task is in the TODO column; the code puts it there (`board.ts`, `status === "TODO"`).
