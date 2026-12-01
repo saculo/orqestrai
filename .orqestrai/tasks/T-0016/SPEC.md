@@ -15,6 +15,8 @@ risk: medium
 - Q13 Seams: the `orq` command as a process (local state and through a test orq-server) and the dashboard's board function; the new skills through the existing plugin test.
 - Q14 Approve SPEC.md: yes.
 - Q15 V3 (no verify-repo skill): manual, the user reads the docs diff at the PR. (User: "yes".)
+- Q16 (PR #41 comment, research column): the board should have status columns (TODO, IN PROGRESS, WAITING, DONE) common to all playbooks, with the playbook and step on each card, instead of one column per step.
+- Q17 (when): b, the status board goes in this PR (W3.1).
 - Decided by the agent (reversible), see Design:
   - `orq set-request` sets the title to the new request for every task, as `orq new` does
     (an issue task's title was the issue title; its origin link stays).
@@ -39,8 +41,11 @@ risk: medium
 - **AC3** On an unknown id it fails with "no task <id>".
 - **AC4** AC1-AC3 hold the same when the CLI goes through orq-server (`ORQ_SERVER`).
 - **AC5** `research` is a step: `orq set-state <id> research <status>` is accepted and
-  `orq show` prints it; the board has a "research" column right after "triage"; a state file
-  from before this change keeps all its tasks.
+  `orq show` prints it; a state file from before this change keeps all its tasks.
+- **AC9** (Q16) The board has one column per status group, the same for every playbook:
+  TODO (status TODO, backlog included), IN PROGRESS, WAITING (WAITING FOR ME and BLOCKED),
+  DONE (MERGED and DROPPED, while still shown). Each card shows its playbook and, once
+  started, its step.
 - **AC6** The orq plugin has a research playbook: triage (one round of scope questions,
   `BRIEF.md` approved is the only gate) -> research (evidence where each claim says how it was
   proven - docs link, re-runnable command with its output, or `file:line`; a claim without
@@ -61,13 +66,13 @@ risk: medium
 |-----------|-------|-----|
 | `orq set-request` / `POST /tasks/:id/request` | CRUD | one row and one stored file change in one transaction; the only rule is "not started", checked inside it (as `Db.start` does) |
 | `orq set-state` with step `research` | CRUD | one more allowed value; a table rebuild migration for the CHECK |
-| board columns | transformation & presentation | columns follow the step list |
+| board columns | transformation & presentation | columns follow the status groups (AC9) |
 | research playbook skills | (prose, no code) | instructions for the agent |
 
 ## Seams
 - `orq` as a process (`test/orq.ts`), local state: AC1-AC3, AC5 (set-state, show, migration).
 - `orq` with `ORQ_SERVER` against a test orq-server (`test/server.ts`, as `test/remote.test.ts`): AC4.
-- The board function of the dashboard (`test/dashboard-view.test.ts`): AC5's column.
+- The board function of the dashboard (`test/dashboard-view.test.ts`): AC9.
 - `test/plugin.test.ts`, unchanged: the new skills' names and `orq:` links (AC6).
 
 ## Behaviors
@@ -91,9 +96,10 @@ risk: medium
 - **B5 (AC5)** Given a task. When `orq set-state T-0001 research "IN PROGRESS"`. Then
   `orq show` prints step `research`.
   Level: integration. Seam: `orq` process. Pattern: none.
-- **B6 (AC5)** Given tasks at triage and at research. When the board is built. Then the
-  columns are triage, research, plan, impl, verify, learn, ship, done, and the research task
-  is in "research".
+- **B6 (AC9)** Given tasks in every status, one not started, and one finished long ago.
+  When the board is built. Then the columns are TODO, IN PROGRESS, WAITING, DONE, each task
+  is in its status's column (the backlog task in TODO), and the old finished task is in none.
+  Level: unit. Seam: board function. Pattern: none.
   Level: unit. Seam: board function. Pattern: none.
 - **B7 (AC5)** Given a state file at the schema before this change, holding tasks at several
   steps with events and files. When `orq ls` runs (migrations). Then every task, event and
@@ -131,6 +137,15 @@ risk: medium
   research variant; `orq:task`'s line on choosing (feature the default). Touches:
   `plugin/skills/workflow/`. Serves: AC6. Tests: the existing plugin test.
 
+### Wave 3 (round 3, PR #41 comment)
+- **W3.1** The status board: `board.ts` builds the four status columns (the step columns
+  and the dashboard's `STEPS` copy go: nothing else uses them); the card's tags show the
+  step for a started task; DESIGN.md "a board by step" becomes by status; ADR 0004's
+  consequence about a research column is corrected. Touches:
+  `packages/server/src/dashboard/{board,serverApi}.ts`, `components/{TaskBoard,TaskTags}.tsx`,
+  `test/dashboard-view.test.ts`, `DESIGN.md`, `docs/adr/0004-one-step-list-for-all-playbooks.md`.
+  Serves: AC9. Tests: B6.
+
 ### Wave 2
 - **W2.1** Docs: `git mv docs/spikes/agy.md docs/research/agy.md`; DESIGN.md, README.md and
   `plugin/.claude-plugin/plugin.json`'s description name both playbooks, the research step and
@@ -140,7 +155,7 @@ risk: medium
 ## Verification plan
 | Check | Claim | Surface | Kind | How (what a user does and sees) | Evidence |
 |-------|-------|---------|------|---------------------------------|----------|
-| V1 | AC1-AC5 | cli, api, web | integration (impl) | B1-B7 run in `bun test` | the quality gate's test run |
+| V1 | AC1-AC5, AC9 | cli, api, web | integration (impl) | B1-B7 run in `bun test` | the quality gate's test run |
 | V2 | AC6 | plugin | manual | read `playbook-research` and `research`; the next research task (T-0012) is the real run | the user, at the PR: whether the steps read right is a person's call, and no agent here can run a whole task session |
 | V3 | AC7 | repo | manual | `ls docs/research docs/spikes`; grep DESIGN.md, README.md and plugin.json for the research playbook, the step and `set-request` | the user, at the PR: no verify-repo skill, and the check is reading a short docs diff (Q15) |
 | V4 | AC8 | api | manual | after the deploy, run the four `orq set-request` commands from the PR; `orq show T-0012` names `docs/research/agy.md` | the user: the deployed server does not have the command before the merge |
@@ -160,3 +175,4 @@ moves.
 
 ## Impl notes
 - Round 2 (verify R1): main merged T-0006 (ports and adapters, always a server) under this task. The branch was rebuilt on main; W1.1 and W1.2 are redone on the new structure, with the same ACs and behaviors: `Db` is now the `TaskStore` port (`packages/core/src/tasks/store.ts`), its SQLite adapter (`tasks/adapters/sqlite/store.ts`, migrations beside it), the client (`tasks/client.ts`), `tasks/api.ts`, `tasks/domain.ts`; shared rules go in `tasks/rules.ts`; code follows CODING_STANDARDS.md. The CLI always goes through orq-server now, so the "local state" seam is gone: B1-B3 already run through a server and B4 is the same path; the round-1 code is on branch `orq/T-0016-backup`.
+- Round 3 (PR #41 comment, Q16/Q17): the board's columns become status groups (AC9, W3.1); B6 is rewritten for it, and AC5 no longer names a research column. The backlog, which had no column on a desktop, is in TODO.
