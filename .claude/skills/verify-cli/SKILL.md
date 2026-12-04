@@ -1,0 +1,123 @@
+---
+name: verify-cli
+description: How to drive the `orq` CLI for a check (`orq new`, `orq status`, `orq status --html`) in full isolation, with a temp ORQ_HOME and a fake hc. Use when writing e2e tests or checking the CLI by hand.
+---
+
+# Verify the orq CLI
+
+You check `orq` from the outside. Do not read the app source. Write e2e tests, and drive the
+CLI by hand where a test cannot (a live terminal).
+
+## 1. Run orq
+
+- From source: `bun packages/cli/src/main.ts <args>` (the repo root is the cwd you run from).
+  `test/orq.ts` exports `ORQ`, the argv prefix the tests use: from source, or the compiled
+  binary named by `ORQ_BIN`. Import it in a test: `Bun.spawnSync([...ORQ, "status"], ...)`.
+- A compiled binary: set `ORQ_BIN=/path/to/orq`; `test/orq.ts` then runs that.
+
+## 2. Isolate every run
+
+Never use the user's real `~/.orq`, settings, `HOME` or Claude config. Make one temp dir per
+check (keep the path short, a Unix socket path must stay under ~104 bytes) and point all of
+these at it:
+
+```bash
+T=$(mktemp -d /tmp/orq-v-XXXX)
+export ORQ_HOME=$T/home            # tasks/T-NNNN/STATE, worktrees/<project>/, status.html
+export ORQ_CONFIG=$T/config.toml   # the user settings file
+export HOME=$T/userhome
+export CLAUDE_CONFIG_DIR=$T/claude
+export ORQ_HC=$T/hc                # the fake hc (section 4)
+export FAKE_HC_DIR=$T
+mkdir -p "$HOME"
+```
+
+Settings file keys: `home`, `agent`, `model`, `add_dirs`, and a `[projects]` table of
+project name to checkout path:
+
+```toml
+[projects]
+proj = "/tmp/orq-v-XXXX/proj"
+```
+
+In a test, give `Bun.spawnSync` an `env` built from `process.env` plus these values. Remove
+the temp dir in `afterEach`. `test/orq.ts` already sets `ORQ_CONFIG` (to `test/no-config.toml`)
+and `CLAUDE_CONFIG_DIR` (a fresh temp dir); override both per test.
+
+## 3. A project checkout with a bare git origin
+
+```bash
+git init -q --bare "$T/origin.git"
+git init -q -b main "$T/proj"
+git -C "$T/proj" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git -C "$T/proj" remote add origin "$T/origin.git"
+git -C "$T/proj" push -q origin main
+```
+
+Put the checkout path in `[projects]`. `orq new --project proj --playbook <b> "<request>"` then
+writes `$ORQ_HOME/tasks/T-0001/STATE`, makes a worktree under `$ORQ_HOME/worktrees/proj/`, and
+opens a session through hc. Check the result by reading STATE, listing the worktree, and
+reading the hc log. The state is plain files: read them.
+
+## 4. The fake hc
+
+`orq` calls `hc` (herdr-core). `ORQ_HC` names the program to call. Write a script that logs
+every call and its env, and answers `ls` and `get` from files. This is the one `test/herdr.test.ts`
+uses:
+
+```bash
+cat > "$T/hc" <<'EOF'
+#!/usr/bin/env bash
+printf '%s|%s\n' "${HC_TERMINAL_ID:-}" "$*" >> "$FAKE_HC_DIR/log"
+printf '%s\n' "${HC_SOCKET:-}" >> "$FAKE_HC_DIR/sockets"
+case "$1" in
+  ls)  if [ -f "$FAKE_HC_DIR/ls-fail" ]; then cat "$FAKE_HC_DIR/ls-fail" >&2; exit 1; fi
+       cat "$FAKE_HC_DIR/terminals.json" 2>/dev/null || echo '{"terminals":[]}' ;;
+  get) if [ -f "$FAKE_HC_DIR/get-fail" ]; then cat "$FAKE_HC_DIR/get-fail" >&2; exit 1; fi
+       cat "$FAKE_HC_DIR/get-$2.json" 2>/dev/null || exit 1 ;;
+esac
+EOF
+chmod +x "$T/hc"
+```
+
+- **The log** is `$FAKE_HC_DIR/log`, one line per call: `<HC_TERMINAL_ID>|<args>`. A session
+  start is a line `|run --bg --outlive-parent --name orq-t-0001 --label herdr.space=<label> --cwd <worktree> -- ...`.
+  If the file does not exist, hc was never called.
+- **Space "open":** a live terminal whose `where` starts with the project's directory name,
+  and a `get-<address>.json` with the space label:
+  ```bash
+  echo '{"terminals":[{"address":"t1","where":"proj / 1"}]}' > "$T/terminals.json"
+  echo '{"labels":{"herdr.space":"sp-proj"}}' > "$T/get-t1.json"
+  ```
+- **Space "not open":** leave `terminals.json` missing (empty list), or list only other spaces.
+  `orq` then keeps the task and says what to do (`orq resume T-0001`).
+- **hc broken:** write a message to `ls-fail` or `get-fail`. **hc not installed:**
+  `ORQ_HC=orq-test-no-hc`.
+
+## 5. E2E tests
+
+Put them in a file under `test/` (for example `test/status.test.ts`). Run them from the repo
+root with `bun test <file>`. Every test runs the real `orq` as a process and asserts what a
+user sees: stdout, stderr, exit code, files under `ORQ_HOME`, the fake hc's log.
+
+Timeouts are not failures (`.orqestrai/testing.md`): on a loaded machine a test that runs
+several `orq` processes can pass bun's 5000 ms. Before calling a test red, run
+`bun test --timeout 60000 <file>`; only what fails then is real. Give a slow test its own
+timeout as a third argument.
+
+## 6. Checks by hand
+
+- **Table:** `orq status > out.txt` (stdout is not a terminal) prints a table. Assert on the
+  text.
+- **HTML:** `orq status --html` writes `$ORQ_HOME/status.html`. Read the file.
+- **Live view:** in a terminal `orq status` redraws, and `q` quits. Run it under a pty and
+  keep the transcript as evidence:
+  ```bash
+  (sleep 3; printf q) | script -qec "orq status" "$T/status.typescript"
+  ```
+  Use `bun packages/cli/src/main.ts status` for `orq` when running from source. Read
+  `$T/status.typescript` (it holds the escape codes of each redraw) and check that the process
+  exited after `q`. Change a task's STATE while it runs to see the redraw.
+
+Say in your report which env values you used and where the evidence is (the test names, the
+hc log, the typescript file).
