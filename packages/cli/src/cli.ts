@@ -22,6 +22,7 @@ import { baseBranch, projectSpace, topLevel } from "./git.ts"
 import { install } from "./init.ts"
 import { newTask } from "./new.ts"
 import { syncMerged } from "./pr.ts"
+import { resumeTask } from "./resume.ts"
 import { choose, sessionFlags, sessionLayer } from "./session-choice.ts"
 import { status } from "./status.ts"
 import { templates } from "./templates.ts"
@@ -65,7 +66,7 @@ const create = Command.make(
   },
   ({ project, playbook, request, host, agent }) =>
     Effect.gen(function* () {
-      const choice = yield* choose({ host, agent })
+      const choice = yield* choose({ host, agent }, undefined) // a new task has no record yet
       const { id, worktree, checkout, state } = yield* newTask(project, playbook, request, {
         host: choice.host.value,
         agent: choice.agent.value,
@@ -81,17 +82,11 @@ const create = Command.make(
     }),
 ).pipe(Command.withDescription("a task: its STATE, its worktree on a branch from the project's base, and its session in the home repo"))
 
-const resume = Command.make("resume", { id }, ({ id }) =>
-  Effect.gen(function* () {
-    const task = yield* (yield* TaskStore).get(id)
-    if (task.worktree === null) return yield* new OrqError({ message: `${id} was never started` })
-    if (!existsSync(task.worktree)) return yield* new OrqError({ message: `worktree ${task.worktree} is gone` })
-    const { homeRepo, orqHome } = yield* OrqConfig
-    const state = join(orqHome, "tasks", id, "STATE")
-    const session = { id, playbook: task.type ?? "task", state, worktree: task.worktree }
-    yield* Console.log(yield* openSession(session, homeRepo, yield* projectSpace(task.repo)))
-  }),
-).pipe(Command.withDescription("start the task's session again if it is not running; it goes on from the recorded step"), withState)
+const resume = Command.make("resume", { id, ...sessionFlags }, ({ id, host, agent }) => resumeTask(id, { host, agent })).pipe(
+  Command.withDescription(
+    "start the task's session again if it is not running, in the host and with the agent the task recorded (--host, --agent change them); no orq-server",
+  ),
+)
 
 const setState = Command.make(
   "set-state",

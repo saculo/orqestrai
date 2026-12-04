@@ -128,3 +128,4 @@ medium: it changes how every task session is started and resumed. `orq resume` s
 ## Impl notes
 - W1.2: `loadSettings` drops hand-set `ORQ_SESSION_HOST` / `ORQ_AGENT` before it looks for the file, because without a file they would otherwise still reach config (AC5).
 - W2.1: the session helper `packages/cli/src/session-choice.ts` is listed in biome.json as a program entry that may import adapters, because it picks the adapters from the choice; a bad `--host` / `--agent` fails in the CLI parser (`'tmux' is not allowed for --host; allowed: herdr, rex`), before a task is made.
+- W3.1: a task without a record resumed without a flag gets no SESSION file; a flag writes both host and agent of the resulting choice, because the record must name both.

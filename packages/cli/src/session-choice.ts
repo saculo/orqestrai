@@ -28,12 +28,16 @@ export const sessionFlags = {
   agent: oneOf("agent", AGENTS).pipe(Flag.optional, Flag.withDescription(`the agent: ${AGENTS.join(" | ")}`)),
 }
 
-/** The host and the agent for a new task: the flags, the terminal, the settings, the defaults. */
-export const choose = (flag: { host: Option.Option<SessionHost>; agent: Option.Option<SessionAgent> }) =>
+/** The host and the agent: the flags, the task's record (resume), the terminal, the settings, the defaults. */
+export const choose = (
+  flag: { host: Option.Option<SessionHost>; agent: Option.Option<SessionAgent> },
+  record: { host: SessionHost; agent: SessionAgent } | undefined,
+) =>
   Effect.gen(function* () {
     const { sessionHost, agent, inHerdr, inRex } = yield* OrqConfig
     return chooseSession({
       flag: { host: Option.getOrUndefined(flag.host), agent: Option.getOrUndefined(flag.agent) },
+      record,
       terminal: { herdr: inHerdr, rex: inRex },
       settings: { host: Option.getOrUndefined(sessionHost), agent: Option.getOrUndefined(agent) },
     })
