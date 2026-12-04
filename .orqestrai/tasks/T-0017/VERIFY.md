@@ -1,7 +1,7 @@
 ---
 id: T-0017
 status: passed
-round: 1
+round: 2
 ---
 
 # Verify: a small orq — `orq new` with no server, `orq status`
@@ -38,6 +38,32 @@ Changed files with no `## Checks` above them: none (the root `AGENTS.md` covers 
 passed
 
 Root causes: none.
+
+## Round 2
+
+PR #42 feedback: a review comment and two CI failures.
+
+### Quality gate
+| Command | Result | Evidence |
+|---------|--------|----------|
+| `bun run check` | pass | `tsc --noEmit`, exit 0 |
+| `bunx biome ci .` | pass | exit 0 |
+| `bun test --timeout 60000` | pass | `135 pass, 0 fail, Ran 135 tests across 14 files` |
+| Opengrep (CI's pinned v1.30.2 and rules, same flags) | pass | run locally over packages, test, bin, .github: exit 0 (failed in CI before the fix) |
+
+### Items
+| Item | Cause | Fix | Evidence |
+|------|-------|-----|----------|
+| Review: e2e test named after the task id | `test/verify-t0017.test.ts`, `describe("T-0017")` | renamed to `test/launch-and-status.test.ts`, "launching a task and seeing it in orq status"; verify-cli skill says so | commit c3adf40, f0ed3d0 |
+| CI: AC1/AC3/AC4 e2e push rejected | bare origin made without `-b main`; CI's git defaults to master, the clone had no branch | bare origin and clone on `main`; verify-cli skill fixed | 4 pass with `init.defaultBranch=master` forced |
+| CI: Opengrep on `status-view.ts` | hand-made HTML escape, CSS template literal, HTML template literals | `Bun.escapeHTML`, no template literals, row class from a closed set | `test/status.test.ts` 5 pass incl. escaping; local Opengrep exit 0 |
+
+Checks V1–V4: re-run with the renamed e2e file, 4 pass.
+
+### Outcome
+passed
+
+Root causes: review:naming:test/verify-t0017.test.ts; check:V1:test setup git default branch; quality:opengrep:packages/core/src/tasks/status-view.ts:23. None repeated.
 
 ## For the PR body
 - R1: the unknown-project test (B6) asserts too loosely that the known projects are named.
