@@ -3,7 +3,7 @@
 - **Herdr space**: a group of terminals in the Herdr app, shown as one window with tabs. Only
   the app creates spaces. hc calls it a session: the part of a terminal's `where` before
   " / ", and the label `herdr.space`; the config key is `herdr_session`. Say *space*.
-- **Project's space**: the Herdr space a project's task sessions open in: `herdr_session` in
+- **Project's space**: the Herdr space (or Rex session) a project's task sessions open in: `session`, else `herdr_session`, in
   `.orqestrai/config.toml`, else the repository's directory name. It is *open* when at least
   one live terminal is in it (hc cannot list spaces).
 - **Task session**: the agent session (`claude` or agy) orq starts for one task, in the hc
@@ -29,8 +29,12 @@
 - **Harness**: the program that runs a task session and its agent (Claude Code, or agy when
   the `agent` setting says so; pi later). orq starts it and pre-trusts the home repo for it.
   _Avoid_: agent (that word is for the plugin's subagents: implementer, reviewer…), runner.
-- **Session host**: what keeps a task session alive and lets you attach to it (herdr-core
-  now). _Avoid_: terminal manager.
+- **Session host**: what keeps a task session alive and lets you attach to it: herdr-core
+  (`hc`) or Rex, chosen per machine by the `host` setting (default herdr). _Avoid_: terminal
+  manager.
+- **Rex session**: a group of windows in Rex, the Rex counterpart of a Herdr space. A project's
+  task sessions open as windows labelled `T-NNNN` in the project's Rex session; orq creates the
+  Rex session when it is missing. Not a task session.
 - **Sandbox**: the command a task session runs inside, limiting what it can touch (Fence now,
   or none). _Avoid_: container.
 - **TaskStore**: where orq-server keeps task state: tasks, events, links and task files (SQLite
