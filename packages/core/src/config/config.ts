@@ -20,10 +20,33 @@ const settings = Config.all({
   model: Config.String("ORQ_MODEL").pipe(Config.withDefault("opus")),
   /** orq-server's Unix socket path or URL (the settings file's `server`); default <data>/orq.sock */
   server: Config.String("ORQ_SERVER").pipe(Config.option),
+  /** orq's root: tasks/T-NNNN/STATE and worktrees/<project>/T-NNNN-<slug> (ORQ_HOME, default ~/.orq) */
+  orqHome: Config.String("ORQ_HOME").pipe(
+    Config.withDefault(join(homedir(), ".orq")),
+    Config.map((p) => resolve(p)),
+  ),
+  /** the home repo the task session runs in (the settings file's `home`); used by the session */
+  homeRepo: Config.String("ORQ_HOME_REPO").pipe(Config.withDefault(join(homedir(), "Projects", "home"))),
+  /** the coding agent of the task session (the settings file's `agent`) */
+  agent: Config.Literals(["claude", "agy"], "ORQ_AGENT").pipe(Config.withDefault("claude" as const)),
+  /** project name -> checkout path (the settings file's [projects]) */
+  projects: Config.String("ORQ_PROJECTS").pipe(
+    Config.withDefault(""),
+    Config.map((spec) =>
+      Object.fromEntries(
+        spec
+          .split(",")
+          .map((pair): [string, string] => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)])
+          .filter(([name, dir]) => name && dir),
+      ),
+    ),
+  ),
   /** hc's own socket, when set it wins over the one handed over from the terminal orq runs in */
   hcSocket: Config.String("HC_SOCKET").pipe(Config.withDefault("")),
   /** the socket of the herdr-core terminal orq runs in; a session in a sandbox gets it as HC_SOCKET */
   hcTerminalSocket: Config.String("HC_TERMINAL_SOCKET").pipe(Config.withDefault("")),
+  /** the home directory: agy's settings are under it (.gemini/antigravity-cli/settings.json) */
+  userHome: Config.String("HOME").pipe(Config.withDefault(homedir())),
   /** where Claude Code keeps its config (.claude.json); empty: the home directory */
   claudeConfigDir: Config.String("CLAUDE_CONFIG_DIR").pipe(Config.withDefault("")),
   /** the bearer token of orq-server's trigger endpoint; empty: the endpoint cannot be served */

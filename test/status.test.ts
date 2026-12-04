@@ -1,0 +1,126 @@
+// orq status through the command line: rows, order, the 3-day filter, a broken STATE, the HTML page.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { ORQ } from "./orq.ts"
+
+let dir: string, orqHome: string, config: string
+
+const sh = (cmd: string[], cwd: string) => {
+  const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
+  if (p.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${p.stderr.toString()}`)
+  return p.stdout.toString().trim()
+}
+const git = (cwd: string, ...args: string[]) => sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd)
+
+const env = () => ({ ...process.env, ORQ_CONFIG: config, ORQ_HOME: orqHome, ORQ_HC: "orq-test-no-hc" })
+const orq = (...args: string[]) => {
+  const p = Bun.spawnSync([...ORQ, ...args], { env: env(), stdout: "pipe", stderr: "pipe" })
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
+}
+
+/** A project with a checkout, registered in the settings. */
+const aProject = (name: string) => {
+  const origin = join(dir, `${name}-origin.git`)
+  const checkout = join(dir, name)
+  sh(["git", "init", "-q", "--bare", "-b", "main", origin], dir)
+  sh(["git", "clone", "-q", origin, checkout], dir)
+  git(checkout, "commit", "-q", "--allow-empty", "-m", "init")
+  git(checkout, "push", "-q", "origin", "main")
+  writeFileSync(config, `[projects]\n${name} = "${checkout}"\n`)
+}
+
+/** A task made by `orq new`; its id is the one printed. */
+const aTask = (request: string) => {
+  const r = orq("new", "--project", "p", "--playbook", "feature", request)
+  expect(r.code).toBe(0)
+  return r.out.split(/\s/)[0] ?? ""
+}
+const stateFile = (id: string) => join(orqHome, "tasks", id, "STATE")
+const DAY = 86_400_000
+
+/** Edits STATE the way a playbook does: the status, step and note lines; `ageMs` is how long ago that was. */
+const edited = (id: string, to: { status: string; step?: string; note?: string }, ageMs = 0) => {
+  const text = readFileSync(stateFile(id), "utf8")
+    .replace(/^status: .*$/m, `status: ${to.status}`)
+    .replace(/^step: .*$/m, `step: ${to.step ?? "spec"}`)
+    .replace(/^note:.*$/m, `note: ${to.note ?? ""}`)
+  writeFileSync(stateFile(id), text)
+  const t = new Date(Date.now() - ageMs)
+  utimesSync(stateFile(id), t, t)
+}
+
+/** The task ids in the order the rows print them. */
+const order = (out: string) => out.match(/T-\d{4}/g) ?? []
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "orq-status-"))
+  orqHome = join(dir, "orq")
+  config = join(dir, "config.toml")
+  aProject("p")
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+/** The tasks of B9: T-0019 todo, 20 waiting 1 h, 21 waiting 5 h, 22 blocked, 23 merged 4 days ago, 24 merged now, 25 no STATE. */
+const theB9Tasks = () => {
+  const ids = ["a todo", "b", "c", "d", "e", "f"].map(aTask)
+  edited(ids[1] as string, { status: "WAITING FOR ME", note: "which colour?" }, 3_600_000)
+  edited(ids[2] as string, { status: "WAITING FOR ME", note: "ok to merge?" }, 5 * 3_600_000)
+  edited(ids[3] as string, { status: "BLOCKED", note: "CI is red" }, 1000)
+  edited(ids[4] as string, { status: "MERGED", step: "ship" }, 4 * DAY)
+  edited(ids[5] as string, { status: "MERGED", step: "ship" })
+  mkdirSync(join(orqHome, "tasks", "T-0025"))
+  return ids
+}
+
+describe("orq status", () => {
+  test("blocked first, then the longest waiting, then the rest by id; old finished tasks are left out; a task with no STATE is a row", () => {
+    theB9Tasks()
+    const r = orq("status")
+    expect(r.err).toBe("")
+    expect(r.code).toBe(0)
+    // T-0022 blocked; T-0021 waited longer than T-0020; T-0019 todo; T-0024 merged today; T-0025 broken; T-0023 is hidden
+    expect(order(r.out)).toEqual(["T-0022", "T-0021", "T-0020", "T-0019", "T-0024", "T-0025"])
+    expect(r.out).toContain("CI is red")
+    expect(r.out).toContain("ok to merge?")
+    expect(r.out).toMatch(/T-0025.*STATE/)
+  })
+
+  test("a task folder with an unreadable STATE is a row and the others still show", () => {
+    const id = aTask("one")
+    const bad = readFileSync(stateFile(id), "utf8").replace(/^status: .*$/m, "status: nonsense")
+    mkdirSync(join(orqHome, "tasks", "T-0020"))
+    writeFileSync(stateFile("T-0020"), bad)
+    const r = orq("status")
+    expect(r.code).toBe(0)
+    expect(order(r.out)).toEqual(["T-0019", "T-0020"])
+    expect(r.out).toMatch(/T-0020.*status "nonsense"/)
+  })
+
+  test("with no tasks it says so", () => {
+    const r = orq("status")
+    expect(r.code).toBe(0)
+    expect(r.out).toContain("no tasks")
+  })
+
+  test("--html writes the same rows in the same order to status.html and prints its path", () => {
+    theB9Tasks()
+    const r = orq("status", "--html")
+    expect(r.code).toBe(0)
+    const path = join(orqHome, "status.html")
+    expect(r.out.trim()).toBe(path)
+    const html = readFileSync(path, "utf8")
+    expect(order(html)).toEqual(["T-0022", "T-0021", "T-0020", "T-0019", "T-0024", "T-0025"])
+    expect(html).toContain("CI is red")
+  })
+
+  test("--html escapes the text from STATE", () => {
+    const id = aTask("x")
+    edited(id, { status: "IN PROGRESS", note: "<script>alert(1)</script> & more" })
+    orq("status", "--html")
+    const html = readFileSync(join(orqHome, "status.html"), "utf8")
+    expect(html).not.toContain("<script>alert")
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt; &amp; more")
+  })
+})

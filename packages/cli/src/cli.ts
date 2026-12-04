@@ -5,6 +5,7 @@ import { existsSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
+import { AgyHarness } from "@orqestrai/core/sessions/adapters/agy/harness.ts"
 import { ClaudeCodeHarness } from "@orqestrai/core/sessions/adapters/claude-code/harness.ts"
 import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
 import { PrefixSandbox } from "@orqestrai/core/sessions/adapters/sandbox-prefix/sandbox.ts"
@@ -17,12 +18,12 @@ import { clean } from "./clean.ts"
 import { syncFilesOrWarn } from "./files.ts"
 import { baseBranch, projectSpace, topLevel } from "./git.ts"
 import { install } from "./init.ts"
+import { newTask } from "./new.ts"
 import { syncMerged } from "./pr.ts"
-import { addTask, startTask } from "./task.ts"
+import { status } from "./status.ts"
 import { templates } from "./templates.ts"
 import { trigger } from "./trigger.ts"
 import { VERSION } from "./version.ts"
-import { watch } from "./watch.ts"
 import { withState } from "./with-state.ts"
 
 /** The plugin's guard hook and skills start `orq` by name. Without it on PATH they do not run. */
@@ -51,46 +52,31 @@ const playbook = Flag.String("playbook").pipe(
   Flag.withDescription("the playbook the task runs, e.g. feature (skill playbook-feature)"),
 )
 
-/** `--origin gh-issue:https://github.com/o/r/issues/1`: the kind, then the reference. */
-const Origin = Flag.String("origin").pipe(
-  Flag.optional,
-  Flag.withDescription("what the task comes from, <kind>:<ref>, e.g. gh-issue:<url> or jira:ABC-12"),
-)
-const parseOrigin = (origin: string) => {
-  const at = origin.indexOf(":")
-  if (at <= 0 || at === origin.length - 1)
-    return Effect.fail(new OrqError({ message: `--origin ${origin}: expected KIND:REF, e.g. gh-issue:https://github.com/o/r/issues/1` }))
-  return Effect.succeed({ kind: origin.slice(0, at), ref: origin.slice(at + 1) })
-}
-
-const newTask = Command.make("new", { request: Argument.String("request"), playbook, origin: Origin }, ({ request, playbook, origin }) =>
-  Effect.gen(function* () {
-    const from = Option.isSome(origin) ? yield* parseOrigin(origin.value) : undefined
-    const task = yield* addTask(yield* topLevel(), request, {
-      playbook: Option.getOrUndefined(playbook),
-      ...(from ? { origin: from } : {}),
-    })
-    yield* Console.log(`${task.id}  ${task.branch}`)
-    yield* Console.log(`start it: orq start ${task.id}`)
-  }),
-).pipe(Command.withDescription("add a task to the backlog: id, branch (--playbook, --origin); orq start begins it"), withState)
-
-const start = Command.make("start", { id }, ({ id }) =>
-  Effect.gen(function* () {
-    const { task, worktree, session } = yield* startTask(id)
-    yield* Console.log(`${task.id}  ${task.branch}  ${worktree}`)
-    yield* warnIfNotOnPath
-    if (session.spaceNotOpen) return yield* new OrqError({ message: session.message })
-    yield* Console.log(session.message)
-  }),
-).pipe(Command.withDescription("start a backlog task: its worktree from the latest base, REQUEST.md, session"), withState)
+const create = Command.make(
+  "new",
+  {
+    project: Flag.String("project").pipe(Flag.withDescription("a project of [projects] in the settings file")),
+    playbook: Flag.String("playbook").pipe(Flag.withSchema(TaskType), Flag.withDescription("the playbook the task runs, e.g. feature")),
+    request: Argument.String("request").pipe(Argument.withDescription("what the task is to do")),
+  },
+  ({ project, playbook, request }) =>
+    Effect.gen(function* () {
+      const { id, worktree, checkout, state } = yield* newTask(project, playbook, request)
+      yield* Console.log(`${id}  ${worktree}`) // before the session: a task is kept when its session cannot start
+      const { homeRepo } = yield* OrqConfig
+      yield* Console.log(yield* openSession({ id, playbook, state, worktree }, homeRepo, yield* projectSpace(checkout)))
+    }),
+).pipe(Command.withDescription("a task: its STATE, its worktree on a branch from the project's base, and its session in the home repo"))
 
 const resume = Command.make("resume", { id }, ({ id }) =>
   Effect.gen(function* () {
     const task = yield* (yield* TaskStore).get(id)
-    if (task.worktree === null) return yield* new OrqError({ message: `${id} is not started; run orq start ${id}` })
+    if (task.worktree === null) return yield* new OrqError({ message: `${id} was never started` })
     if (!existsSync(task.worktree)) return yield* new OrqError({ message: `worktree ${task.worktree} is gone` })
-    yield* Console.log(yield* openSession(id, task.worktree, yield* baseBranch(task.repo), yield* projectSpace(task.repo)))
+    const { homeRepo, orqHome } = yield* OrqConfig
+    const state = join(orqHome, "tasks", id, "STATE")
+    const session = { id, playbook: task.type ?? "task", state, worktree: task.worktree }
+    yield* Console.log(yield* openSession(session, homeRepo, yield* projectSpace(task.repo)))
   }),
 ).pipe(Command.withDescription("start the task's session again if it is not running; it goes on from the recorded step"), withState)
 
@@ -152,6 +138,12 @@ const ls = Command.make("ls", {}, () =>
   }),
 ).pipe(Command.withDescription("all tasks"), withState)
 
+const statusCmd = Command.make(
+  "status",
+  { html: Flag.Boolean("html").pipe(Flag.withDefault(false), Flag.withDescription("write ~/.orq/status.html and print its path")) },
+  ({ html }) => status(html),
+).pipe(Command.withDescription("the tasks: one row each, what waits on you first; live on a terminal (q quits)"))
+
 const cleanTask = Command.make("clean", { id }, ({ id }) =>
   Effect.gen(function* () {
     for (const line of yield* clean(id)) yield* Console.log(line)
@@ -174,11 +166,19 @@ const createArtifact = Command.make("create-artifact", { id, name: Argument.Lite
 
 const orq = Command.make("orq").pipe(
   Command.withDescription("orqestrai mechanics. The workflow is in the skills."),
-  Command.withSubcommands([init, newTask, start, resume, ls, show, setState, setRequest, createArtifact, cleanTask, trigger, watch]),
+  Command.withSubcommands([init, create, resume, statusCmd, ls, show, setState, setRequest, createArtifact, cleanTask, trigger]),
 )
 
-/** Where orq picks its session adapters: Claude Code, the command-prefix sandbox, hc. */
-const SessionLayer = Layer.mergeAll(ClaudeCodeHarness, PrefixSandbox, HcSessionHost)
+/** The Harness adapter the `agent` setting names. */
+const HarnessLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const { agent } = yield* OrqConfig
+    return agent === "agy" ? AgyHarness : ClaudeCodeHarness
+  }),
+)
+
+/** Where orq picks its session adapters: the agent's harness, the command-prefix sandbox, hc. */
+const SessionLayer = Layer.mergeAll(HarnessLayer, PrefixSandbox, HcSessionHost)
 
 const AppLayer = SessionLayer.pipe(Layer.provideMerge(OrqConfig.layer.pipe(Layer.provideMerge(BunServices.layer))))
 

@@ -10,10 +10,10 @@ export class SpaceNotOpen extends Schema.TaggedError<SpaceNotOpen>()("SpaceNotOp
   message: Schema.String,
 }) {}
 
-/** A session to open: the task, where it works, the space it shows in, and the argv to run. */
+/** A session to open: the task, the folder it runs in, the space it shows in, and the argv to run. */
 export interface SessionToOpen {
   readonly id: string
-  readonly worktree: string
+  readonly cwd: string
   readonly space: string
   readonly argv: ReadonlyArray<string>
 }

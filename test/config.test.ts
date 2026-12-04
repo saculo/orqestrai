@@ -19,19 +19,13 @@ const sh = (cmd: string[], cwd: string) => {
 
 const orq = (args: string[], toml: string, extra: Record<string, string> = {}) => {
   writeFileSync(config, toml)
-  const env = { ...process.env, ORQ_CONFIG: config, ORQ_HC: "orq-test-no-hc", ...extra } as Record<string, string | undefined>
-  for (const k of ["ORQ_DATA", "ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL"]) if (!(k in extra)) delete env[k]
+  const env = { ...process.env, ORQ_CONFIG: config, ORQ_HC: "orq-test-no-hc", ORQ_HOME: join(dir, "orq"), ...extra } as Record<
+    string,
+    string | undefined
+  >
+  for (const k of ["ORQ_DATA", "ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_HOME_REPO"]) if (!(k in extra)) delete env[k]
   const p = Bun.spawnSync([...ORQ, ...args], { cwd: repo, env, stdout: "pipe", stderr: "pipe" })
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
-}
-
-/** `orq new`, then `orq start` on the task it added; the two outputs together. A `new` that fails is its result. */
-const begin = (args: string[], ...rest: Parameters<typeof orq> extends [unknown, ...infer R] ? R : never) => {
-  const added = orq(args, ...rest)
-  const id = /^(T-\d+)/.exec(added.out)?.[1]
-  if (added.code !== 0 || !id) return added
-  const started = orq(["start", id], ...rest)
-  return { code: started.code, out: added.out + started.out, err: added.err + started.err }
 }
 
 beforeEach(async () => {
@@ -49,16 +43,21 @@ afterEach(() => {
 })
 
 describe("the settings file", () => {
-  test("gives the task session its sandbox, directories, model and data folder", () => {
-    const r = begin(["new", "x"], `sandbox = "fence --"\nadd_dirs = ["/srv/home", "~/shared"]\nmodel = "sonnet"\ndata = "${dir}/data"\n`)
+  test("the session gets its sandbox, add_dirs and model from the settings file", () => {
+    const r = orq(
+      ["new", "--project", "proj", "--playbook", "feature", "x"],
+      `sandbox = "fence --"\nadd_dirs = ["/srv/home", "~/shared"]\nmodel = "sonnet"\nhome = "${dir}/homerepo"\n[projects]\nproj = "${repo}"\n`,
+    )
     expect(r.code).toBe(0)
-    expect(r.out).toContain(`cd ${dir}/data/worktrees/`)
-    expect(r.out).toMatch(/&& fence -- env ORQ_TASK=T-0001 .* claude --model sonnet --add-dir=\/srv\/home --add-dir=\S+\/shared /)
+    expect(r.out).toContain(`cd ${dir}/homerepo && fence -- env ORQ_TASK=T-`)
+    expect(r.out).toMatch(/claude --model sonnet \S+ --add-dir=\/srv\/home --add-dir=\S+\/shared /)
     expect(r.out).toContain(`--add-dir=${homedir()}/shared`)
   })
 
   test("a variable that is set wins over the file", () => {
-    const r = begin(["new", "x"], `data = "${dir}/data"\nmodel = "sonnet"\n`, { ORQ_MODEL: "haiku" })
+    const r = orq(["new", "--project", "proj", "--playbook", "feature", "x"], `model = "sonnet"\n[projects]\nproj = "${repo}"\n`, {
+      ORQ_MODEL: "haiku",
+    })
     expect(r.out).toContain("claude --model haiku")
   })
 
@@ -68,11 +67,18 @@ describe("the settings file", () => {
       ...process.env,
       ORQ_HC: "orq-test-no-hc",
       ORQ_CONFIG: join(dir, "missing.toml"),
-      ORQ_DATA: join(dir, "data"),
+      ORQ_HOME: join(dir, "orq"),
+      ORQ_PROJECTS: `proj=${repo}`,
     }
-    Bun.spawnSync([...ORQ, "new", "x"], { cwd: repo, env, stdout: "pipe", stderr: "pipe" })
-    const p = Bun.spawnSync([...ORQ, "start", "T-0001"], { cwd: repo, env, stdout: "pipe", stderr: "pipe" })
+    for (const k of ["ORQ_MODEL", "ORQ_HOME_REPO", "ORQ_SANDBOX", "ORQ_ADD_DIRS"]) delete env[k]
+    const p = Bun.spawnSync([...ORQ, "new", "--project", "proj", "--playbook", "feature", "x"], {
+      cwd: repo,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    })
     expect(p.exitCode).toBe(0)
+    expect(p.stdout.toString()).toContain(`cd ${join(homedir(), "Projects", "home")} && env ORQ_TASK=T-`)
     expect(p.stdout.toString()).toContain("claude --model opus")
   })
 

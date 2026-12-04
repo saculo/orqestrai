@@ -7,7 +7,7 @@
   test that matches a word anywhere in it can pass on the title. Match the whole event line
   (`/^.*\brequest +<detail>$/m`, `test/set-request.test.ts`).
 - **Timeouts are not failures.** On a loaded 1-CPU machine, a varying set of CLI tests (most
-  often those that run several `orq` processes, such as `orq new` then `orq start`) hit bun's
+  often those that run several `orq` processes, such as several `orq` runs in one test) hit bun's
   5000 ms default, on main too.
   Before calling a test red, run `bun test --timeout 60000`; only what fails then is real.
 - **hc:** `ORQ_HC` points orq at a fake `hc` script (see `test/herdr.test.ts`); it logs its
@@ -17,11 +17,14 @@
   touches the real `~/.claude.json`; `test/herdr.test.ts` gives each test its own
   `CLAUDE_CONFIG_DIR` and asserts the trust entries there.
 - **orq's settings:** `test/orq.ts` sets `ORQ_CONFIG` to `test/no-config.toml`.
-- **orq-server:** `orq` has no state without it (ADR 0003). A CLI test that touches state starts
+- **`orq new` / `orq status`** need no orq-server (ADR 0005): give the test its own `ORQ_HOME`
+  (tasks, worktrees), `ORQ_CONFIG` with `[projects]`, `HOME`, a bare git origin and the fake hc
+  (`test/new.test.ts`, `.claude/skills/verify-cli`). Make a task with `orq new`, then edit its
+  STATE as a playbook would.
+- **orq-server:** the old commands (`show`, `set-state`, `clean`…) have no state without it
+  (ADR 0003). A CLI test that touches that state starts
   one with `startServerOn(<its ORQ_DATA>)` (`test/server.ts`) in its setup and kills it after;
   `orq` finds it at `<data>/orq.sock` with no `server` setting. Keep the temp path short: a
   Unix socket path must stay below ~104 bytes.
-- **Long-running commands** (`orq watch`, `test/watch.test.ts`): spawn the process, poll the
-  observable state (`orq show`, the fake hc's log) until a deadline, kill it in `afterEach`.
-  `ORQ_WATCH_RETRY` (seconds) shortens the reconnect wait. `startServer`'s `triggerPort` and
-  `ORQ_TRIGGER_TOKEN` in its env open the trigger endpoint (`test/server.ts`).
+- **Long-running commands**: spawn the process, poll the observable state until a deadline, kill it in `afterEach`. Never a fixed sleep.
+  `startServer`'s `triggerPort` and `ORQ_TRIGGER_TOKEN` in its env open the trigger endpoint (`test/server.ts`).
