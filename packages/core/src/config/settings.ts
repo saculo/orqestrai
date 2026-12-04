@@ -13,8 +13,11 @@ const KEYS: Record<string, string> = {
   model: "ORQ_MODEL",
   data: "ORQ_DATA",
   hc: "ORQ_HC",
+  // the home repo the task session runs in; not ORQ_HOME, which is orq's own root (~/.orq)
+  home: "ORQ_HOME_REPO",
 }
-const TABLES = ["add_dirs", "github"]
+const AGENTS = ["claude", "agy"]
+const TABLES = ["add_dirs", "github", "projects", "agent"]
 
 const path = (v: unknown, key: string) => {
   if (typeof v !== "string") throw new Error(`${key} must be a string`)
@@ -50,6 +53,15 @@ export const settingsEnv = (s: Settings): Record<string, string> => {
         .map(([repo, dir]) => `${repo}=${path(dir, `github.repos.${repo}`)}`)
         .join(",")
   }
+  if (s.agent !== undefined) {
+    if (typeof s.agent !== "string" || !AGENTS.includes(s.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`)
+    env.ORQ_AGENT = s.agent
+  }
+  // each project and its checkout
+  if (s.projects !== undefined)
+    env.ORQ_PROJECTS = Object.entries(table(s.projects, "projects"))
+      .map(([name, dir]) => `${name}=${path(dir, `projects.${name}`)}`)
+      .join(",")
   return env
 }
 

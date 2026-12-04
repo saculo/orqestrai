@@ -17,6 +17,7 @@ import { clean } from "./clean.ts"
 import { syncFilesOrWarn } from "./files.ts"
 import { baseBranch, projectSpace, topLevel } from "./git.ts"
 import { install } from "./init.ts"
+import { newTask } from "./new.ts"
 import { syncMerged } from "./pr.ts"
 import { templates } from "./templates.ts"
 import { trigger } from "./trigger.ts"
@@ -48,6 +49,20 @@ const playbook = Flag.String("playbook").pipe(
   Flag.optional,
   Flag.withDescription("the playbook the task runs, e.g. feature (skill playbook-feature)"),
 )
+
+const create = Command.make(
+  "new",
+  {
+    project: Flag.String("project").pipe(Flag.withDescription("a project of [projects] in the settings file")),
+    playbook: Flag.String("playbook").pipe(Flag.withSchema(TaskType), Flag.withDescription("the playbook the task runs, e.g. feature")),
+    request: Argument.String("request").pipe(Argument.withDescription("what the task is to do")),
+  },
+  ({ project, playbook, request }) =>
+    Effect.gen(function* () {
+      const { id, worktree } = yield* newTask(project, playbook, request)
+      yield* Console.log(`${id}  ${worktree}`)
+    }),
+).pipe(Command.withDescription("a task: its STATE and its worktree on a branch from the project's base"))
 
 const resume = Command.make("resume", { id }, ({ id }) =>
   Effect.gen(function* () {
@@ -138,7 +153,7 @@ const createArtifact = Command.make("create-artifact", { id, name: Argument.Lite
 
 const orq = Command.make("orq").pipe(
   Command.withDescription("orqestrai mechanics. The workflow is in the skills."),
-  Command.withSubcommands([init, resume, ls, show, setState, setRequest, createArtifact, cleanTask, trigger]),
+  Command.withSubcommands([init, create, resume, ls, show, setState, setRequest, createArtifact, cleanTask, trigger]),
 )
 
 /** Where orq picks its session adapters: Claude Code, the command-prefix sandbox, hc. */

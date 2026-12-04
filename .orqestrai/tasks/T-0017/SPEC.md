@@ -212,3 +212,4 @@ launcher the other work waits on.
   does not run them (it expects `orq show`); the orq-skills playbooks are the target.
 
 ## Impl notes
+- W2.1: the settings key `home` (the home repo) maps to `ORQ_HOME_REPO`, because `ORQ_HOME` is the `~/.orq` root.
