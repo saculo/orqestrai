@@ -1,11 +1,11 @@
 // `orq new`: a task in its own folder. Fetch the base, claim the next number (an atomic mkdir),
-// make the worktree, write STATE (the session opens after, in cli.ts). A failure after the claim removes the task folder.
+// make the worktree, write STATE and SESSION (the session opens after, in cli.ts). A failure after the claim removes the task folder.
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { exec, run } from "@orqestrai/core/proc.ts"
 import { OrqError, slugify } from "@orqestrai/core/tasks/domain.ts"
-import { formatState, nextTaskId } from "@orqestrai/core/tasks/state.ts"
+import { formatSession, formatState, nextTaskId, type SessionRecord } from "@orqestrai/core/tasks/state.ts"
 import { Effect } from "effect"
 import { baseBranch } from "./git.ts"
 
@@ -45,7 +45,7 @@ const makeWorktree = (checkout: string, branch: string, worktree: string, base: 
   })
 
 /** Creates the task: its id, worktree, the project's checkout and the path of its STATE. */
-export const newTask = (project: string, playbook: string, request: string) =>
+export const newTask = (project: string, playbook: string, request: string, session: SessionRecord) =>
   Effect.gen(function* () {
     const { orqHome, projects } = yield* OrqConfig
     const checkout = projects[project]
@@ -65,6 +65,7 @@ export const newTask = (project: string, playbook: string, request: string) =>
       yield* makeWorktree(checkout, branch, worktree, base)
       const state = { project, task: id, playbook, step: "new", status: "TODO", note: "", worktree, branch, request } as const
       writeFileSync(join(folder, "STATE"), formatState(state))
+      writeFileSync(join(folder, "SESSION"), formatSession(session))
     }).pipe(Effect.tapError(() => Effect.sync(() => existsSync(folder) && rmSync(folder, { recursive: true, force: true }))))
     return { id, worktree, checkout, state: join(folder, "STATE") }
   })

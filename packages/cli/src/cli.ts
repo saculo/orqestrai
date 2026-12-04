@@ -10,6 +10,7 @@ import { ClaudeCodeHarness } from "@orqestrai/core/sessions/adapters/claude-code
 import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
 import { RexSessionHost } from "@orqestrai/core/sessions/adapters/rex/rex.ts"
 import { PrefixSandbox } from "@orqestrai/core/sessions/adapters/sandbox-prefix/sandbox.ts"
+import { choiceLine } from "@orqestrai/core/sessions/choice.ts"
 import { closeSession, openSession } from "@orqestrai/core/sessions/session.ts"
 import { headline, OrqError, STATUSES, STEPS, stamp, TaskType, TEMPLATES } from "@orqestrai/core/tasks/domain.ts"
 import { TaskStore } from "@orqestrai/core/tasks/store.ts"
@@ -21,6 +22,7 @@ import { baseBranch, projectSpace, topLevel } from "./git.ts"
 import { install } from "./init.ts"
 import { newTask } from "./new.ts"
 import { syncMerged } from "./pr.ts"
+import { choose, sessionFlags, sessionLayer } from "./session-choice.ts"
 import { status } from "./status.ts"
 import { templates } from "./templates.ts"
 import { trigger } from "./trigger.ts"
@@ -58,14 +60,24 @@ const create = Command.make(
   {
     project: Flag.String("project").pipe(Flag.withDescription("a project of [projects] in the settings file")),
     playbook: Flag.String("playbook").pipe(Flag.withSchema(TaskType), Flag.withDescription("the playbook the task runs, e.g. feature")),
+    ...sessionFlags,
     request: Argument.String("request").pipe(Argument.withDescription("what the task is to do")),
   },
-  ({ project, playbook, request }) =>
+  ({ project, playbook, request, host, agent }) =>
     Effect.gen(function* () {
-      const { id, worktree, checkout, state } = yield* newTask(project, playbook, request)
+      const choice = yield* choose({ host, agent })
+      const { id, worktree, checkout, state } = yield* newTask(project, playbook, request, {
+        host: choice.host.value,
+        agent: choice.agent.value,
+      })
       yield* Console.log(`${id}  ${worktree}`) // before the session: a task is kept when its session cannot start
+      yield* Console.log(choiceLine(choice))
       const { homeRepo } = yield* OrqConfig
-      yield* Console.log(yield* openSession({ id, playbook, state, worktree }, homeRepo, yield* projectSpace(checkout)))
+      yield* Console.log(
+        yield* openSession({ id, playbook, state, worktree }, homeRepo, yield* projectSpace(checkout)).pipe(
+          Effect.provide(sessionLayer(choice)),
+        ),
+      )
     }),
 ).pipe(Command.withDescription("a task: its STATE, its worktree on a branch from the project's base, and its session in the home repo"))
 

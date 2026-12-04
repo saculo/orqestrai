@@ -126,3 +126,5 @@ medium: it changes how every task session is started and resumed. `orq resume` s
 - The Mac's Rex app adds the VPS with Add Remote Host `ssh://` over Tailscale, as the request says; the README says so without quoting Rex's docs.
 
 ## Impl notes
+- W1.2: `loadSettings` drops hand-set `ORQ_SESSION_HOST` / `ORQ_AGENT` before it looks for the file, because without a file they would otherwise still reach config (AC5).
+- W2.1: the session helper `packages/cli/src/session-choice.ts` is listed in biome.json as a program entry that may import adapters, because it picks the adapters from the choice; a bad `--host` / `--agent` fails in the CLI parser (`'tmux' is not allowed for --host; allowed: herdr, rex`), before a task is made.
