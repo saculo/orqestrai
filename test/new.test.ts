@@ -59,34 +59,35 @@ describe("orq new", () => {
     const r = orqNew("--project", "p", "--playbook", "feature", "Add dark mode")
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
-    expect(r.out).toContain("T-0019")
-    const worktree = join(orqHome, "worktrees", "p", "T-0019-add-dark-mode")
-    expect(state("T-0019")).toBe(
+    expect(r.out).toContain("T-0100")
+    const worktree = join(orqHome, "worktrees", "p", "T-0100-add-dark-mode")
+    expect(state("T-0100")).toBe(
       [
         "project: p",
-        "task: T-0019",
+        "task: T-0100",
         "playbook: feature",
         "step: new",
         "status: TODO",
         "note:",
         `worktree: ${worktree}`,
-        "branch: orq/T-0019-add-dark-mode",
+        "branch: orq/T-0100-add-dark-mode",
         "",
         "Add dark mode",
         "",
       ].join("\n"),
     )
-    expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe("orq/T-0019-add-dark-mode")
+    expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe("orq/T-0100-add-dark-mode")
   })
 
-  test("numbering starts at T-0019 and continues from the highest task folder", () => {
+  test("numbering starts at T-0100 and continues from the highest task folder", () => {
     const p = aProject("p")
     settings({ p: p.checkout })
-    expect(orqNew("--project", "p", "--playbook", "feature", "First").out).toContain("T-0019")
-    mkdirSync(join(orqHome, "tasks", "T-0042"))
-    const r = orqNew("--project", "p", "--playbook", "feature", "Second")
-    expect(r.out).toContain("T-0043")
-    expect(tasks()).toEqual(["T-0019", "T-0042", "T-0043"])
+    expect(orqNew("--project", "p", "--playbook", "feature", "First").out).toContain("T-0100")
+    expect(orqNew("--project", "p", "--playbook", "feature", "Second").out).toContain("T-0101")
+    mkdirSync(join(orqHome, "tasks", "T-0142"))
+    const r = orqNew("--project", "p", "--playbook", "feature", "Third")
+    expect(r.out).toContain("T-0143")
+    expect(tasks()).toEqual(["T-0100", "T-0101", "T-0142", "T-0143"])
   })
 
   test("two launches at the same moment get different task numbers", async () => {
@@ -110,7 +111,7 @@ describe("orq new", () => {
     git(other, "push", "-q", "origin", "main")
     const pushed = git(other, "rev-parse", "HEAD")
     expect(orqNew("--project", "p", "--playbook", "feature", "Later").code).toBe(0)
-    expect(git(join(orqHome, "worktrees", "p", "T-0019-later"), "rev-parse", "HEAD")).toBe(pushed)
+    expect(git(join(orqHome, "worktrees", "p", "T-0100-later"), "rev-parse", "HEAD")).toBe(pushed)
   })
 
   test("an unknown project fails, names the known ones and creates no task", () => {
@@ -123,7 +124,7 @@ describe("orq new", () => {
     expect(r.err).toContain("b")
     expect(tasks()).toEqual([])
     expect(orqNew("--project", "a", "--playbook", "feature", "X").code).toBe(0) // the same call with a known project works
-    expect(tasks()).toEqual(["T-0019"])
+    expect(tasks()).toEqual(["T-0100"])
   })
 
   test("a missing --project or --playbook is a usage error", () => {
@@ -137,7 +138,7 @@ describe("orq new", () => {
   test("a worktree that cannot be made fails with git's reason and leaves no task", () => {
     const p = aProject("p")
     settings({ p: p.checkout })
-    git(p.checkout, "branch", "orq/T-0019-clash")
+    git(p.checkout, "branch", "orq/T-0100-clash")
     const r = orqNew("--project", "p", "--playbook", "feature", "Clash")
     expect(r.code).not.toBe(0)
     expect(r.err).toContain("already exists")

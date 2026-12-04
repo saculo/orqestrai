@@ -56,7 +56,7 @@ git -C "$T/proj" push -q origin main
 ```
 
 Put the checkout path in `[projects]`. `orq new --project proj --playbook <b> "<request>"` then
-writes `$ORQ_HOME/tasks/T-0019/STATE` (numbers start at T-0019), makes a worktree under `$ORQ_HOME/worktrees/proj/`, and
+writes `$ORQ_HOME/tasks/T-0100/STATE` (numbers start at T-0100), makes a worktree under `$ORQ_HOME/worktrees/proj/`, and
 opens a session through hc. Check the result by reading STATE, listing the worktree, and
 reading the hc log. The state is plain files: read them.
 
@@ -82,7 +82,7 @@ chmod +x "$T/hc"
 ```
 
 - **The log** is `$FAKE_HC_DIR/log`, one line per call: `<HC_TERMINAL_ID>|<args>`. A session
-  start is a line `|run --bg --outlive-parent --name orq-t-0019 --label herdr.space=<label> --cwd <home repo> -- env ORQ_TASK=… ORQ_STATE=… claude … --add-dir=<worktree> …`.
+  start is a line `|run --bg --outlive-parent --name orq-t-0100 --label herdr.space=<label> --cwd <home repo> -- env ORQ_TASK=… ORQ_STATE=… claude … --add-dir=<worktree> …`.
   If the file does not exist, hc was never called.
 - **Space "open":** a live terminal whose `where` starts with the project's directory name,
   and a `get-<address>.json` with the space label:
