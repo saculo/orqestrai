@@ -28,8 +28,8 @@ created; orq only creates and reads it.
 None.
 
 ## Verify
-Rounds: 1. Quality gate (after rebase on #41): types pass, lint pass, tests pass (135).
-Review: 0 blocking findings.
+Rounds: 2. Quality gate: types pass, lint pass, tests pass (135), Opengrep pass (run locally with CI's pinned version).
+Review: 0 blocking findings. Round 2 fixed the PR feedback: the e2e test is named in domain words (`test/launch-and-status.test.ts`); its bare origin is on `main` (CI's git defaults to master); the status HTML uses `Bun.escapeHTML` and no template literals (Opengrep).
 
 ## Open findings (not blocking)
 - R1: the unknown-project test (B6) asserts too loosely that the known projects are named.
@@ -40,7 +40,7 @@ Review: 0 blocking findings.
 ## Learn
 - **L1** ADR 0005: task state is a STATE file orq only creates; sessions run from the home repo (`docs/adr/0005-…`; status lines of ADR 0001 and 0003 point to it).
 - **L2** GLOSSARY: task session, harness, home repo, STATE; start, trigger, watch updated.
-- **L3** verify-cli skill: numbers from T-0019, cwd is the home repo, the hand command, lint the e2e test.
+- **L3** verify-cli skill: numbers from T-0019, cwd is the home repo, the hand command, lint the e2e test; a bare origin on `main`; e2e tests named in domain words, never the task id.
 - **L4** `.orqestrai/testing.md`: `orq new`/`orq status` tests need no orq-server.
 
 ## Decisions
