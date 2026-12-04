@@ -48,7 +48,7 @@ and `CLAUDE_CONFIG_DIR` (a fresh temp dir); override both per test.
 ## 3. A project checkout with a bare git origin
 
 ```bash
-git init -q --bare "$T/origin.git"
+git init -q --bare -b main "$T/origin.git"   # -b main: CI's git defaults to master, and a clone would get no branch
 git init -q -b main "$T/proj"
 git -C "$T/proj" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 git -C "$T/proj" remote add origin "$T/origin.git"
@@ -98,7 +98,9 @@ chmod +x "$T/hc"
 
 ## 5. E2E tests
 
-Put them in a file under `test/` (for example `test/status.test.ts`). Run them from the repo
+Put them in a file under `test/` named in domain words, like the behavior it covers (for
+example `test/status.test.ts`), never after the task id; the same for `describe` blocks. Test
+names carry the AC ids. Run them from the repo
 root with `bun test <file>`. Every test runs the real `orq` as a process and asserts what a
 user sees: stdout, stderr, exit code, files under `ORQ_HOME`, the fake hc's log.
 
