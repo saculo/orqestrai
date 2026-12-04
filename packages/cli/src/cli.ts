@@ -5,6 +5,7 @@ import { existsSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
+import { AgyHarness } from "@orqestrai/core/sessions/adapters/agy/harness.ts"
 import { ClaudeCodeHarness } from "@orqestrai/core/sessions/adapters/claude-code/harness.ts"
 import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
 import { PrefixSandbox } from "@orqestrai/core/sessions/adapters/sandbox-prefix/sandbox.ts"
@@ -59,17 +60,22 @@ const create = Command.make(
   },
   ({ project, playbook, request }) =>
     Effect.gen(function* () {
-      const { id, worktree } = yield* newTask(project, playbook, request)
-      yield* Console.log(`${id}  ${worktree}`)
+      const { id, worktree, checkout, state } = yield* newTask(project, playbook, request)
+      yield* Console.log(`${id}  ${worktree}`) // before the session: a task is kept when its session cannot start
+      const { homeRepo } = yield* OrqConfig
+      yield* Console.log(yield* openSession({ id, playbook, state, worktree }, homeRepo, yield* projectSpace(checkout)))
     }),
-).pipe(Command.withDescription("a task: its STATE and its worktree on a branch from the project's base"))
+).pipe(Command.withDescription("a task: its STATE, its worktree on a branch from the project's base, and its session in the home repo"))
 
 const resume = Command.make("resume", { id }, ({ id }) =>
   Effect.gen(function* () {
     const task = yield* (yield* TaskStore).get(id)
     if (task.worktree === null) return yield* new OrqError({ message: `${id} was never started` })
     if (!existsSync(task.worktree)) return yield* new OrqError({ message: `worktree ${task.worktree} is gone` })
-    yield* Console.log(yield* openSession(id, task.worktree, yield* baseBranch(task.repo), yield* projectSpace(task.repo)))
+    const { homeRepo, orqHome } = yield* OrqConfig
+    const state = join(orqHome, "tasks", id, "STATE")
+    const session = { id, playbook: task.type ?? "task", state, worktree: task.worktree }
+    yield* Console.log(yield* openSession(session, homeRepo, yield* projectSpace(task.repo)))
   }),
 ).pipe(Command.withDescription("start the task's session again if it is not running; it goes on from the recorded step"), withState)
 
@@ -156,8 +162,16 @@ const orq = Command.make("orq").pipe(
   Command.withSubcommands([init, create, resume, ls, show, setState, setRequest, createArtifact, cleanTask, trigger]),
 )
 
-/** Where orq picks its session adapters: Claude Code, the command-prefix sandbox, hc. */
-const SessionLayer = Layer.mergeAll(ClaudeCodeHarness, PrefixSandbox, HcSessionHost)
+/** The Harness adapter the `agent` setting names. */
+const HarnessLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const { agent } = yield* OrqConfig
+    return agent === "agy" ? AgyHarness : ClaudeCodeHarness
+  }),
+)
+
+/** Where orq picks its session adapters: the agent's harness, the command-prefix sandbox, hc. */
+const SessionLayer = Layer.mergeAll(HarnessLayer, PrefixSandbox, HcSessionHost)
 
 const AppLayer = SessionLayer.pipe(Layer.provideMerge(OrqConfig.layer.pipe(Layer.provideMerge(BunServices.layer))))
 

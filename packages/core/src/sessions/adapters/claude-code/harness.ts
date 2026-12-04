@@ -5,29 +5,25 @@ import { OrqConfig } from "../../../config/config.ts"
 import { Harness } from "../../harness.ts"
 import { trust, untrust } from "./trust.ts"
 
-/** The Claude Code adapter. ORQ_* switch on the guard hook (orq guard); ORQ_DATA is for the skills
- * (the archive). Each of `addDirs` (ORQ_ADD_DIRS) is added with --add-dir. */
+/** The Claude Code adapter. ORQ_TASK and ORQ_STATE switch on the guard hook (orq guard) and tell the
+ * skills where the task is. Each of `addDirs` (ORQ_ADD_DIRS) is added with --add-dir, after the worktree. */
 export const ClaudeCodeHarness = Layer.effect(
   Harness,
   Effect.gen(function* () {
-    const { model, addDirs, home, claudeConfigDir } = yield* OrqConfig
+    const { model, addDirs, homeRepo, claudeConfigDir } = yield* OrqConfig
     return {
-      command: ({ id, worktree, base }) => [
+      command: ({ id, playbook, state, worktree }) => [
         "env",
         `ORQ_TASK=${id}`,
-        `ORQ_WORKTREE=${worktree}`,
-        `ORQ_BASE=${base}`,
-        `ORQ_DATA=${home}`,
+        `ORQ_STATE=${state}`,
         "claude",
         "--model",
         model,
-        ...addDirs
-          .split(":")
-          .filter(Boolean)
-          .map((dir) => `--add-dir=${dir}`), // one value each: a bare --add-dir would take the prompt as a directory too
-        `/orq:task ${id}`,
+        // one value each: a bare --add-dir would take the prompt as a directory too
+        ...[worktree, ...addDirs.split(":").filter(Boolean)].map((dir) => `--add-dir=${dir}`),
+        `/orq:${playbook} ${id}`,
       ],
-      trust: (worktree) => trust(claudeConfigDir, worktree),
+      trust: trust(claudeConfigDir, homeRepo),
       untrust: (worktree) => untrust(claudeConfigDir, worktree),
     }
   }),

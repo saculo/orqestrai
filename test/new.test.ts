@@ -1,4 +1,4 @@
-// orq new through the command line, up to the STATE file: number claim, worktree, cleanup on failure.
+// orq new through the command line, up to the STATE file and the worktree: number claim, worktree, cleanup on failure.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -33,7 +33,8 @@ const settings = (projects: Record<string, string>) =>
       .join("")}`,
   )
 
-const env = () => ({ ...process.env, ORQ_CONFIG: config, ORQ_HOME: orqHome })
+// hc is not installed here: the session is only a command to start by hand (test/herdr.test.ts has the fake hc)
+const env = () => ({ ...process.env, ORQ_CONFIG: config, ORQ_HOME: orqHome, ORQ_HC: "orq-test-no-hc" })
 
 const spawnNew = (args: string[]) => Bun.spawn([...ORQ, "new", ...args], { env: env(), stdout: "pipe", stderr: "pipe" })
 

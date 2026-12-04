@@ -45,6 +45,8 @@ const settings = Config.all({
   hcSocket: Config.String("HC_SOCKET").pipe(Config.withDefault("")),
   /** the socket of the herdr-core terminal orq runs in; a session in a sandbox gets it as HC_SOCKET */
   hcTerminalSocket: Config.String("HC_TERMINAL_SOCKET").pipe(Config.withDefault("")),
+  /** the home directory: agy's settings are under it (.gemini/antigravity-cli/settings.json) */
+  userHome: Config.String("HOME").pipe(Config.withDefault(homedir())),
   /** where Claude Code keeps its config (.claude.json); empty: the home directory */
   claudeConfigDir: Config.String("CLAUDE_CONFIG_DIR").pipe(Config.withDefault("")),
   /** the bearer token of orq-server's trigger endpoint; empty: the endpoint cannot be served */

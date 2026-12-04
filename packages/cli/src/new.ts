@@ -1,5 +1,5 @@
 // `orq new`: a task in its own folder. Fetch the base, claim the next number (an atomic mkdir),
-// make the worktree, write STATE. A failure after the claim removes the task folder.
+// make the worktree, write STATE (the session opens after, in cli.ts). A failure after the claim removes the task folder.
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
@@ -44,7 +44,7 @@ const makeWorktree = (checkout: string, branch: string, worktree: string, base: 
     yield* exec("git", ["worktree", "add", "--quiet", "-b", branch, worktree, from], checkout)
   })
 
-/** Creates the task and gives its id. */
+/** Creates the task: its id, worktree, the project's checkout and the path of its STATE. */
 export const newTask = (project: string, playbook: string, request: string) =>
   Effect.gen(function* () {
     const { orqHome, projects } = yield* OrqConfig
@@ -66,5 +66,5 @@ export const newTask = (project: string, playbook: string, request: string) =>
       const state = { project, task: id, playbook, step: "new", status: "TODO", note: "", worktree, branch, request } as const
       writeFileSync(join(folder, "STATE"), formatState(state))
     }).pipe(Effect.tapError(() => Effect.sync(() => existsSync(folder) && rmSync(folder, { recursive: true, force: true }))))
-    return { id, worktree }
+    return { id, worktree, checkout, state: join(folder, "STATE") }
   })

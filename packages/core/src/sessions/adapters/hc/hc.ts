@@ -34,11 +34,11 @@ const hcError = (what: string, out: { code: number; stderr: string }) => {
   return new OrqError({ message: `${what}: ${message ?? (out.stderr.trim() || `hc exit ${out.code}`)}` })
 }
 
-const spaceNotOpen = (space: string, id: string) =>
+const spaceNotOpen = (space: string, id: string, handCommand: string) =>
   new SpaceNotOpen({
     space,
     id,
-    message: `${id}: no session started, Herdr space ${space} is not open; open it in the Herdr app, then run: orq resume ${id}`,
+    message: `${id}: no session started, Herdr space ${space} is not open; open it in the Herdr app, or start the session by hand:\n  ${handCommand}`,
   })
 
 const Terminals = Schema.fromJsonString(
@@ -81,10 +81,10 @@ const labelsOf = (address: string) =>
  * there for a terminal that has the label and no tab. Only the app creates spaces. The label of
  * the project's space is read from a live terminal in it. No terminal in the space: SpaceNotOpen.
  * Never the label of another space. */
-const spaceLabel = (terminals: ReadonlyArray<{ address: string; where?: string | undefined }>, space: string, id: string) =>
+const spaceLabel = (terminals: ReadonlyArray<{ address: string; where?: string | undefined }>, space: string, id: string, hand: string) =>
   Effect.gen(function* () {
     const inSpace = terminals.find((t) => t.where?.split(" / ")[0] === space)
-    if (!inSpace) return yield* spaceNotOpen(space, id)
+    if (!inSpace) return yield* spaceNotOpen(space, id, hand)
     const label = (yield* labelsOf(inSpace.address))["herdr.space"]
     if (!label) return yield* new OrqError({ message: `terminal ${inSpace.address} in space ${space} has no herdr.space label` })
     return label
@@ -92,9 +92,10 @@ const spaceLabel = (terminals: ReadonlyArray<{ address: string; where?: string |
 
 /** Start the session in a herdr-core terminal in the project's Herdr `space` (see spaceLabel), or return the command to run by hand when hc
  * is not there. A session that is already running is left as it is, but gets the space's label if it has none. */
-const open = ({ id, worktree, space, argv: cmd }: SessionToOpen) =>
+const open = ({ id, cwd, space, argv: cmd }: SessionToOpen) =>
   Effect.gen(function* () {
-    const handCommand = `no herdr-core (hc); start the task with:\n  cd ${shellQuote(worktree)} && ${cmd.map(shellQuote).join(" ")}`
+    const hand = `cd ${shellQuote(cwd)} && ${cmd.map(shellQuote).join(" ")}`
+    const handCommand = `no herdr-core (hc); start the task with:\n  ${hand}`
     const terminals = yield* liveTerminals()
     if (terminals === undefined) return handCommand
 
@@ -102,13 +103,13 @@ const open = ({ id, worktree, space, argv: cmd }: SessionToOpen) =>
     if (existing !== undefined) {
       const running = `${terminalName(id)} is already running (hc attach ${terminalName(id)})`
       if ((yield* labelsOf(existing.address))["herdr.space"] !== undefined) return running
-      const label = yield* spaceLabel(terminals, space, id)
+      const label = yield* spaceLabel(terminals, space, id, hand)
       const labelled = yield* hc(["label", existing.address, `herdr.space=${label}`])
       if (labelled.code !== 0) return yield* hcError(`cannot label ${terminalName(id)}`, labelled)
       return `${terminalName(id)} is running (hc attach ${terminalName(id)}) and now in space ${space}`
     }
 
-    const label = yield* spaceLabel(terminals, space, id)
+    const label = yield* spaceLabel(terminals, space, id, hand)
     const out = yield* hc([
       "run",
       "--bg",
@@ -118,7 +119,7 @@ const open = ({ id, worktree, space, argv: cmd }: SessionToOpen) =>
       "--label",
       `herdr.space=${label}`,
       "--cwd",
-      worktree,
+      cwd,
       "--",
       ...cmd,
     ])

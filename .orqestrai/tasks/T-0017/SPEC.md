@@ -213,3 +213,7 @@ launcher the other work waits on.
 
 ## Impl notes
 - W2.1: the settings key `home` (the home repo) maps to `ORQ_HOME_REPO`, because `ORQ_HOME` is the `~/.orq` root.
+- W3.1: any session failure (space not open, hc ls/get fails, unreadable output, no label) keeps the task (`new / TODO`, worktree) and exits non-zero, because the space-not-open rule (AC7) is the same situation.
+- W3.1: agy also gets `ORQ_TASK` and `ORQ_STATE`, because the playbooks find STATE the same way in both harnesses.
+- W3.1: the Harness port keeps `untrust` (no-op for agy) while `orq clean` uses it; T-0018 removes both.
+- W3.1: the careful JSON-config edit moved to `sessions/json-file.ts`, shared by the Claude and agy trust.
