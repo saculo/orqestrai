@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { ORQ } from "./orq.ts"
 
@@ -35,16 +35,27 @@ beforeEach(() => {
   writeFileSync(join(T, "get-t1.json"), '{"labels":{"herdr.space":"sp-proj"}}')
   env = {
     ...(process.env as Record<string, string>),
-    ORQ_HOME: join(T, "home"), ORQ_CONFIG: join(T, "config.toml"), HOME: join(T, "userhome"),
-    CLAUDE_CONFIG_DIR: join(T, "claude"), ORQ_HC: join(T, "hc"), FAKE_HC_DIR: T,
+    ORQ_HOME: join(T, "home"),
+    ORQ_CONFIG: join(T, "config.toml"),
+    HOME: join(T, "userhome"),
+    CLAUDE_CONFIG_DIR: join(T, "claude"),
+    ORQ_HC: join(T, "hc"),
+    FAKE_HC_DIR: T,
   }
 })
 afterEach(() => rmSync(T, { recursive: true, force: true }))
 
+const expectOrder = (text: string, names: string[]) => {
+  const at = names.map((n) => text.indexOf(n))
+  expect(at[0]).toBeGreaterThan(-1)
+  expect(at).toEqual([...at].sort((x, y) => x - y))
+}
 const stateOf = (id: string) => readFileSync(join(T, "home", "tasks", id, "STATE"), "utf8")
 const setStatus = (id: string, status: string, note = "") => {
   const p = join(T, "home", "tasks", id, "STATE")
-  let s = readFileSync(p, "utf8").replace(/^status: .*$/m, `status: ${status}`).replace(/^note:.*$/m, `note: ${note}`)
+  const s = readFileSync(p, "utf8")
+    .replace(/^status: .*$/m, `status: ${status}`)
+    .replace(/^note:.*$/m, `note: ${note}`)
   writeFileSync(p, s)
 }
 
@@ -60,20 +71,27 @@ describe("T-0017", () => {
     const r = run("new", "--project", "proj", "--playbook", "feature", "Add X")
     expect(r.exitCode, r.stderr.toString()).toBe(0)
     expect(out(r)).toContain("T-")
-    const id = readdirSync(join(T, "home", "tasks"))[0]!
+    const id = readdirSync(join(T, "home", "tasks"))[0] ?? ""
     expect(out(r)).toContain(id)
     const state = stateOf(id)
     const wt = join(T, "home", "worktrees", "proj", `${id}-add-x`)
     const lines = state.split("\n")
     expect(lines.slice(0, 9)).toEqual([
-      "project: proj", `task: ${id}`, "playbook: feature", "step: new", "status: TODO", "note:",
-      `worktree: ${wt}`, `branch: orq/${id}-add-x`, "",
+      "project: proj",
+      `task: ${id}`,
+      "playbook: feature",
+      "step: new",
+      "status: TODO",
+      "note:",
+      `worktree: ${wt}`,
+      `branch: orq/${id}-add-x`,
+      "",
     ])
     expect(state.slice(state.indexOf("\n\n") + 2).trim()).toBe("Add X")
     expect(git(wt, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`orq/${id}-add-x`)
     expect(git(wt, "rev-parse", "HEAD")).toBe(late)
     const log = readFileSync(join(T, "log"), "utf8")
-    const runLine = log.split("\n").find((l) => l.includes("|run "))!
+    const runLine = log.split("\n").find((l) => l.includes("|run ")) ?? ""
     const homeRepo = join(T, "userhome", "Projects", "home")
     expect(runLine).toContain(`--cwd ${homeRepo} --`)
     expect(runLine).toContain(`--add-dir=${wt}`)
@@ -88,20 +106,16 @@ describe("T-0017", () => {
 
   test("AC9 AC11: orq status orders BLOCKED, WAITING FOR ME, rest; html has the same rows", () => {
     for (const q of ["One", "Two", "Three"]) expect(run("new", "--project", "proj", "--playbook", "feature", q).exitCode).toBe(0)
-    const ids = readdirSync(join(T, "home", "tasks")).sort()
-    expect(ids.length).toBe(3)
-    setStatus(ids[0]!, "WAITING FOR ME", "need answer")
-    setStatus(ids[1]!, "TODO")
-    setStatus(ids[2]!, "BLOCKED", "stuck")
+    const [waiting = "", todo = "", blocked = ""] = readdirSync(join(T, "home", "tasks")).sort()
+    setStatus(waiting, "WAITING FOR ME", "need answer")
+    setStatus(todo, "TODO")
+    setStatus(blocked, "BLOCKED", "stuck")
     // an unreadable STATE
     mkdirSync(join(T, "home", "tasks", "T-9999"))
     const r = run("status")
     const text = out(r)
     expect(r.exitCode).toBe(0)
-    const pos = (s: string) => text.indexOf(s)
-    expect(pos(ids[2]!)).toBeGreaterThan(-1)
-    expect(pos(ids[2]!)).toBeLessThan(pos(ids[0]!))
-    expect(pos(ids[0]!)).toBeLessThan(pos(ids[1]!))
+    expectOrder(text, [blocked, waiting, todo])
     expect(text).toContain("T-9999")
     expect(text).toContain("need answer")
     const h = run("status", "--html")
@@ -109,10 +123,7 @@ describe("T-0017", () => {
     const file = join(T, "home", "status.html")
     expect(out(h)).toContain(file)
     const html = readFileSync(file, "utf8")
-    const hp = (s: string) => html.indexOf(s)
-    expect(hp(ids[2]!)).toBeGreaterThan(-1)
-    expect(hp(ids[2]!)).toBeLessThan(hp(ids[0]!))
-    expect(hp(ids[0]!)).toBeLessThan(hp(ids[1]!))
+    expectOrder(html, [blocked, waiting, todo])
     for (const s of ["need answer", "stuck", "WAITING FOR ME", "BLOCKED", "T-9999"]) expect(html).toContain(s)
     Bun.spawnSync(["cp", file, join(import.meta.dir, "..", ".orqestrai/tasks/T-0017/evidence/V2-status.html")])
     Bun.write(join(import.meta.dir, "..", ".orqestrai/tasks/T-0017/evidence/V2-status.txt"), text)
