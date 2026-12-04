@@ -95,6 +95,13 @@ describe("the settings file", () => {
     expect(r.err).toContain("unknown key github.user")
   })
 
+  test("an unknown host is a settings error that names the allowed values", () => {
+    const r = orq(["ls"], `host = "tmux"\n`)
+    expect(r.code).toBe(2)
+    expect(r.err).toContain("herdr")
+    expect(r.err).toContain("rex")
+  })
+
   test("rejects a file that is not TOML", () => {
     const r = orq(["ls"], `sandbox = \n`)
     expect(r.code).not.toBe(0)
@@ -103,6 +110,10 @@ describe("the settings file", () => {
 })
 
 describe("settingsEnv", () => {
+  test("maps host and rex, expanding ~/ in the rex path", () => {
+    expect(settingsEnv({ host: "rex", rex: "~/bin/rex" })).toEqual({ ORQ_SESSION_HOST: "rex", ORQ_REX: join(homedir(), "bin/rex") })
+  })
+
   test("[slack] is not a setting any more", () => {
     expect(() => settingsEnv({ slack: { user: "U1" } })).toThrow("unknown key slack")
   })
