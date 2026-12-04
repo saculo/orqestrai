@@ -32,7 +32,8 @@
   the `agent` setting says so; pi later). orq starts it and pre-trusts the home repo for it.
   _Avoid_: agent (that word is for the plugin's subagents: implementer, reviewer…), runner.
 - **Session host**: what keeps a task session alive and lets you attach to it: herdr-core
-  (`hc`) or Rex, chosen per machine by the `host` setting (default herdr). _Avoid_: terminal
+  (`hc`) or Rex. `orq new` chooses it per task: `--host`, else the terminal it runs in (Herdr
+  or Rex), else the `host` setting, else herdr. A task keeps its host; `orq resume` reopens it there. _Avoid_: terminal
   manager.
 - **Rex session**: a group of windows in Rex, the Rex counterpart of a Herdr space. A project's
   task sessions open as windows labelled `T-NNNN` in the project's Rex session; orq creates the
