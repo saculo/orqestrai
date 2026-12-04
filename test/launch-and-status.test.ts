@@ -24,7 +24,7 @@ const out = (r: ReturnType<typeof run>) => r.stdout.toString()
 beforeEach(() => {
   T = mkdtempSync("/tmp/orq-v-")
   mkdirSync(join(T, "userhome"))
-  git(T, "init", "-q", "--bare", "origin.git")
+  git(T, "init", "-q", "--bare", "-b", "main", "origin.git")
   Bun.spawnSync(["git", "init", "-q", "-b", "main", join(T, "proj")])
   git(join(T, "proj"), "commit", "-q", "--allow-empty", "-m", "init")
   git(join(T, "proj"), "remote", "add", "origin", join(T, "origin.git"))
@@ -59,11 +59,11 @@ const setStatus = (id: string, status: string, note = "") => {
   writeFileSync(p, s)
 }
 
-describe("T-0017", () => {
+describe("launching a task and seeing it in orq status", () => {
   test("AC1 AC3 AC4: orq new writes STATE, a worktree on its branch from origin's base, and opens the claude session", () => {
     // a commit pushed to origin after the checkout's last fetch
     const other = join(T, "other")
-    Bun.spawnSync(["git", "clone", "-q", join(T, "origin.git"), other])
+    Bun.spawnSync(["git", "clone", "-q", "-b", "main", join(T, "origin.git"), other])
     git(other, "commit", "-q", "--allow-empty", "-m", "late")
     git(other, "push", "-q", "origin", "HEAD:main")
     const late = git(other, "rev-parse", "HEAD")
@@ -101,7 +101,6 @@ describe("T-0017", () => {
     expect(runLine).toContain(`ORQ_STATE=${join(T, "home", "tasks", id, "STATE")}`)
     const trusted = readFileSync(join(T, "claude", ".claude.json"), "utf8")
     expect(JSON.parse(trusted).projects[homeRepo].hasTrustDialogAccepted).toBe(true)
-    Bun.spawnSync(["cp", join(T, "log"), join(import.meta.dir, "..", ".orqestrai/tasks/T-0017/evidence/V1-hc-log.txt")])
   })
 
   test("AC9 AC11: orq status orders BLOCKED, WAITING FOR ME, rest; html has the same rows", () => {
@@ -125,8 +124,6 @@ describe("T-0017", () => {
     const html = readFileSync(file, "utf8")
     expectOrder(html, [blocked, waiting, todo])
     for (const s of ["need answer", "stuck", "WAITING FOR ME", "BLOCKED", "T-9999"]) expect(html).toContain(s)
-    Bun.spawnSync(["cp", file, join(import.meta.dir, "..", ".orqestrai/tasks/T-0017/evidence/V2-status.html")])
-    Bun.write(join(import.meta.dir, "..", ".orqestrai/tasks/T-0017/evidence/V2-status.txt"), text)
   })
 
   test("AC9: no tasks says so", () => {
