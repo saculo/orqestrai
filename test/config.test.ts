@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { homedir, tmpdir } from "node:os"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Subprocess } from "bun"
 import { settingsEnv } from "../packages/core/src/config/settings.ts"
@@ -25,15 +25,6 @@ const orq = (args: string[], toml: string, extra: Record<string, string> = {}) =
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
 }
 
-/** `orq new`, then `orq start` on the task it added; the two outputs together. A `new` that fails is its result. */
-const begin = (args: string[], ...rest: Parameters<typeof orq> extends [unknown, ...infer R] ? R : never) => {
-  const added = orq(args, ...rest)
-  const id = /^(T-\d+)/.exec(added.out)?.[1]
-  if (added.code !== 0 || !id) return added
-  const started = orq(["start", id], ...rest)
-  return { code: started.code, out: added.out + started.out, err: added.err + started.err }
-}
-
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "orq-config-"))
   repo = join(dir, "proj")
@@ -49,33 +40,6 @@ afterEach(() => {
 })
 
 describe("the settings file", () => {
-  test("gives the task session its sandbox, directories, model and data folder", () => {
-    const r = begin(["new", "x"], `sandbox = "fence --"\nadd_dirs = ["/srv/home", "~/shared"]\nmodel = "sonnet"\ndata = "${dir}/data"\n`)
-    expect(r.code).toBe(0)
-    expect(r.out).toContain(`cd ${dir}/data/worktrees/`)
-    expect(r.out).toMatch(/&& fence -- env ORQ_TASK=T-0001 .* claude --model sonnet --add-dir=\/srv\/home --add-dir=\S+\/shared /)
-    expect(r.out).toContain(`--add-dir=${homedir()}/shared`)
-  })
-
-  test("a variable that is set wins over the file", () => {
-    const r = begin(["new", "x"], `data = "${dir}/data"\nmodel = "sonnet"\n`, { ORQ_MODEL: "haiku" })
-    expect(r.out).toContain("claude --model haiku")
-  })
-
-  test("without the file, orq uses its defaults", () => {
-    rmSync(config, { force: true })
-    const env: Record<string, string | undefined> = {
-      ...process.env,
-      ORQ_HC: "orq-test-no-hc",
-      ORQ_CONFIG: join(dir, "missing.toml"),
-      ORQ_DATA: join(dir, "data"),
-    }
-    Bun.spawnSync([...ORQ, "new", "x"], { cwd: repo, env, stdout: "pipe", stderr: "pipe" })
-    const p = Bun.spawnSync([...ORQ, "start", "T-0001"], { cwd: repo, env, stdout: "pipe", stderr: "pipe" })
-    expect(p.exitCode).toBe(0)
-    expect(p.stdout.toString()).toContain("claude --model opus")
-  })
-
   test("rejects a key it does not know, so a typo is not silently ignored", () => {
     const r = orq(["ls"], `sandboxx = "fence --"\n`)
     expect(r.code).not.toBe(0)

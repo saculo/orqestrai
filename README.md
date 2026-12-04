@@ -27,8 +27,8 @@ base branch (`base_branch`). Optional there: `herdr_session = "meal-prep"`, the 
 space the project's task terminals open in, as new tabs. Without it, the space is named like
 the repository's directory. A task session starts only in that space, never in another one.
 Only the Herdr app creates spaces, so the space must be open with a terminal in it. If it is
-not, `orq start` keeps the task and its worktree, starts no session, and names the
-space; open it in the Herdr app, then run `orq resume <id>`.
+not, orq starts no session and names the space; open it in the Herdr app, then run
+`orq resume <id>`.
 
 **The quality gate** (in verify and ship) runs the commands under `## Checks` in the
 `AGENTS.md` nearest to each file the task's branch changed: the repository's own, or a
@@ -44,7 +44,7 @@ sandbox  = "fence --"                   # task sessions start inside this comman
 add_dirs = ["~/shared-skills"]          # more directories for every task session
 
 [github]
-repos = { "me/my-app" = "~/Projects/my-app" } # repo → the checkout where orq watch starts its tasks
+repos = { "me/my-app" = "~/Projects/my-app" } # repo → its checkout
 ```
 
 Other keys: `model` (the task session's, default `opus`), `data` (worktrees, archive and
@@ -86,18 +86,13 @@ orq-server --socket ~/.orqestrai/orq.sock --port 7400     # 127.0.0.1:7400
 ```
 
 The task files and screenshots come from copies the CLI sends to the server whenever a step
-reports (`orq new`, `orq start`, `orq set-state`), so they show wherever orq-server runs.
+reports (`orq set-state`), so they show wherever orq-server runs.
 
 ## Use
 
 In a project's git repository:
 
 ```bash
-orq new "what you want"                 # adds a task to the backlog; prints its id
-orq new --playbook feature "…"          # the same, with the playbook chosen by you (feature or research)
-orq set-request T-0001 "…"              # replaces a backlog task's request (a started task: edit its worktree's REQUEST.md)
-orq new --origin jira:APP-12 "…"        # linked to what it comes from, <kind>:<ref>
-orq start T-0001                        # branch, worktree, session running /orq:task <id>
 orq ls                                  # all tasks
 orq show T-0001                         # one task, its links and its last events
 orq resume T-0001                       # start its session again if it is not running (after a restart)
@@ -108,19 +103,11 @@ The sessions run the rest themselves: `orq set-state` (step, status, the questio
 on, the playbook) and `orq create-artifact` (a task file from its template). You answer a
 waiting session by typing in it. A task's PR is found by its branch.
 
-`orq new` only adds the task: it is in the backlog (status TODO, no branch, no worktree, no
-session), and the dashboard shows it there. `orq start` fetches `origin/<base branch>`,
-branches from it (from the local base branch when there is no origin), writes `REQUEST.md`
-and opens the session. A task is started once; on a started task `orq start` fails and points
-to `orq resume`. When the start fails, the task is BLOCKED with the reason; if the Herdr space
-is not open, the worktree stays and `orq resume` finishes it.
-
-Always start a task session with `orq start` or `orq resume`. They set `ORQ_TASK`, and the
-guard hooks are active only when it is set. Each session runs in a herdr-core terminal
-named after the task (`orq-t-0001`), which stays alive when nobody watches: `hc attach
-orq-t-0001` in a terminal, or the Herdr app (desktop or phone, over SSH), shows it and lets
-you type. Without
-`hc`, `orq start` prints the command to run.
+Start a task session with `orq resume`. It sets `ORQ_TASK`, and the guard hooks are active
+only when it is set. Each session runs in a herdr-core terminal named after the task
+(`orq-t-0001`), which stays alive when nobody watches: `hc attach orq-t-0001` in a terminal,
+or the Herdr app (desktop or phone, over SSH), shows it and lets you type. Without `hc`,
+`orq resume` prints the command to run.
 
 A project's own skills, agents and hooks go in its `.claude/` as usual. Shared ones can go
 in a directory of your own, given to every task session with `add_dirs`.
@@ -141,7 +128,7 @@ A label on a GitHub issue can add a task and start it. The server never runs a c
 nothing from GitHub reaches your machines directly:
 
 ```
-issue labeled → Actions job → Tailscale → orq-server's trigger port → /starts stream → orq watch → orq start
+issue labeled → Actions job → Tailscale → orq-server's trigger port → /starts stream
 ```
 
 **Who can start a task.** Every label trigger starts its task, and anyone who can add the
@@ -235,15 +222,6 @@ Issue: {{url}}
 
 A label that no automation names does nothing. A bad file fails the job with its name and the
 reason. The first file by name that names the label is used.
-
-**6. `orq watch`**, on the sessions' machine, outside the sandbox. It needs a running orq-server (`server`, or
-`ORQ_SERVER`, says where) and the project's checkout in `[github] repos`. It keeps the server's `/starts`
-stream open, runs `orq start` for each GitHub task (the waiting ones when it connects, then
-each new one) and reconnects when the stream drops:
-
-```bash
-orq watch
-```
 
 A task from an issue that was already added is not added twice: the job prints
 `<id> already there` and adds no comment.

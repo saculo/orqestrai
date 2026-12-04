@@ -39,14 +39,3 @@ export const baseBranch = (root: string) =>
     const origin = yield* run("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], root)
     return origin.code === 0 ? origin.stdout.trim().replace(/^origin\//, "") : "main"
   })
-
-export const requireRef = (root: string, ref: string) =>
-  run("git", ["rev-parse", "--verify", "--quiet", ref], root).pipe(
-    Effect.flatMap((o) => (o.code === 0 ? Effect.void : Effect.fail(new OrqError({ message: `base branch '${ref}' not found` })))),
-  )
-
-export const addWorktree = (root: string, branch: string, path: string, base: string) =>
-  exec("git", ["worktree", "add", "--quiet", "-b", branch, path, base], root)
-
-/** The latest `<base>` of origin, as `origin/<base>`; a failure carries git's message. */
-export const fetchBase = (root: string, base: string) => exec("git", ["fetch", "--quiet", "origin", base], root).pipe(Effect.asVoid)

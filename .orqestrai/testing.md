@@ -7,7 +7,7 @@
   test that matches a word anywhere in it can pass on the title. Match the whole event line
   (`/^.*\brequest +<detail>$/m`, `test/set-request.test.ts`).
 - **Timeouts are not failures.** On a loaded 1-CPU machine, a varying set of CLI tests (most
-  often those that run several `orq` processes, such as `orq new` then `orq start`) hit bun's
+  often those that run several `orq` processes, such as several `orq` runs in one test) hit bun's
   5000 ms default, on main too.
   Before calling a test red, run `bun test --timeout 60000`; only what fails then is real.
 - **hc:** `ORQ_HC` points orq at a fake `hc` script (see `test/herdr.test.ts`); it logs its
@@ -21,7 +21,5 @@
   one with `startServerOn(<its ORQ_DATA>)` (`test/server.ts`) in its setup and kills it after;
   `orq` finds it at `<data>/orq.sock` with no `server` setting. Keep the temp path short: a
   Unix socket path must stay below ~104 bytes.
-- **Long-running commands** (`orq watch`, `test/watch.test.ts`): spawn the process, poll the
-  observable state (`orq show`, the fake hc's log) until a deadline, kill it in `afterEach`.
-  `ORQ_WATCH_RETRY` (seconds) shortens the reconnect wait. `startServer`'s `triggerPort` and
-  `ORQ_TRIGGER_TOKEN` in its env open the trigger endpoint (`test/server.ts`).
+- **Long-running commands**: spawn the process, poll the observable state until a deadline, kill it in `afterEach`. Never a fixed sleep.
+  `startServer`'s `triggerPort` and `ORQ_TRIGGER_TOKEN` in its env open the trigger endpoint (`test/server.ts`).
