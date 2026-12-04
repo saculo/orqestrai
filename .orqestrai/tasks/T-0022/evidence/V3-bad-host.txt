@@ -1,0 +1,24 @@
+DESCRIPTION
+  a task: its STATE, its worktree on a branch from the project's base, and its session in the home repo
+
+USAGE
+  orq new [flags] <request>
+
+ARGUMENTS
+  request string    what the task is to do
+
+FLAGS
+  --project string     a project of [projects] in the settings file
+  --playbook string    the playbook the task runs, e.g. feature
+  --host string        the session host: herdr | rex
+  --agent string       the agent: claude | agy
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+ERROR
+  Invalid value for flag --host: "tmux". Expected: 'tmux' is not allowed for --host; allowed: herdr, rex

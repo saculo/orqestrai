@@ -1,0 +1,8 @@
+host rex (the task), agent claude (the task)
+started T-0100 in Rex session proj
+ls --json
+new proj --cwd /tmp/orq-v-krHGX8/userhome/Projects/home
+window new -s proj T-0100 --cwd /tmp/orq-v-krHGX8/userhome/Projects/home --focus=false -- env ORQ_TASK=T-0100 ORQ_STATE=/tmp/orq-v-krHGX8/home/tasks/T-0100/STATE claude --model opus --add-dir=/tmp/orq-v-krHGX8/home/worktrees/p/T-0100-x /orq:feature T-0100
+ls --json
+new proj --cwd /tmp/orq-v-krHGX8/userhome/Projects/home
+window new -s proj T-0100 --cwd /tmp/orq-v-krHGX8/userhome/Projects/home --focus=false -- env ORQ_TASK=T-0100 ORQ_STATE=/tmp/orq-v-krHGX8/home/tasks/T-0100/STATE claude --model opus --add-dir=/tmp/orq-v-krHGX8/home/worktrees/p/T-0100-x /orq:feature T-0100
