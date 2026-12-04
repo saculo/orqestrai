@@ -43,19 +43,41 @@ Everything is optional and in one file, `~/.config/orqestrai/config.toml`:
 server   = "http://orq.example:7400"    # several machines: where orq-server runs; default: ~/.orqestrai/orq.sock
 sandbox  = "fence --"                   # task sessions start inside this command
 add_dirs = ["~/shared-skills"]          # more directories for every task session
+agent    = "claude"                     # the agent in task sessions: claude (default) or agy
+host     = "herdr"                      # the session host when nothing else decides: herdr (default) or rex
+
+[projects]
+meal-prep = "~/Projects/meal-prep"      # name → checkout; orq new --project meal-prep
 
 [github]
 repos = { "me/my-app" = "~/Projects/my-app" } # repo → its checkout
 ```
 
 Other keys: `model` (the task session's, default `opus`), `data` (worktrees, archive and
-state, default `~/.orqestrai`), `hc` (the herdr-core command, default `hc`), `host` (the
-session host: `herdr`, the default, or `rex`; anything else is an error), `rex` (the rex
+state, default `~/.orqestrai`), `hc` (the herdr-core command, default `hc`), `rex` (the rex
 command, default `rex`) and `home` (the home repo the task sessions run in, default
 `~/Projects/home`). `ORQ_CONFIG` names
 another file. Secrets never go in this file. An
-environment variable `ORQ_<KEY>` (e.g. `ORQ_SERVER`) overrides a key. A key orq does not
-know is an error.
+environment variable `ORQ_<KEY>` (e.g. `ORQ_SERVER`) overrides a key, except `host` and
+`agent`, which no environment variable sets. A key orq does not know is an error.
+
+- `agent`: the agent in the task sessions, `claude` or `agy`, default `claude`.
+  `orq new --agent claude|agy` wins for one task. orq does not detect the agent.
+- `[projects]`: a table of project name → checkout path (`~` is expanded).
+  `orq new --project <name>` takes a name from it.
+- `host`: the session host (`herdr` or `rex`; anything else is an error). It is the
+  host of last resort: `orq new` chooses the host per task, the first that applies:
+  1. `--host herdr|rex`.
+  2. The terminal `orq new` runs in: a Herdr terminal (`HC_TERMINAL_ID` is set) gives
+     herdr, a Rex terminal (`REX_BLOCK` or `REX_SESSION` is set) gives rex. If both or
+     neither is set, this step gives nothing.
+  3. `host` in this file.
+  4. herdr.
+
+  `orq new` prints one line naming the host and the agent, and why.
+- A task records its host and agent. `orq resume <id>` reopens it there, with that agent.
+  `orq resume --host <host>` or `--agent <agent>` reopens it with that one instead, and
+  it becomes the task's record.
 
 ### One machine or several
 
@@ -94,28 +116,45 @@ reports (`orq set-state`), so they show wherever orq-server runs.
 
 ## Rex (macOS and Linux)
 
-Rex is a second session host. With `host = "rex"`, a task session is a window in the
-project's Rex session instead of a Herdr terminal.
+Rex is a second session host. On a Rex host, a task session is a window in the
+project's Rex session instead of a Herdr terminal. `orq new` uses Rex when it runs in a Rex
+terminal, with `--host rex`, or with `host = "rex"` as the fallback.
 
 1. Install orq from a checkout: `bun install`, then `ln -s "$PWD/bin/orq" ~/.local/bin/orq`.
    Add the Claude plugin as in Install.
-2. In `~/.config/orqestrai/config.toml` set `host = "rex"`. Optional: `rex` (the rex
+2. Optional, in `~/.config/orqestrai/config.toml`: `host = "rex"` (only needed to make Rex
+   the host outside a Rex terminal), `rex` (the rex
    command, default `rex`) and `home` (the home repo the sessions run in, default
    `~/Projects/home`, on macOS `/Users/<you>/Projects/home`).
 3. In the project's `.orqestrai/config.toml`, `session = "meal-prep"` names the Rex session.
    Without it, orq uses `herdr_session`, then the repository's folder name.
-4. Run orq from a Claude session inside a Rex terminal. On macOS the Rex app runs the
+4. Run orq from a Claude session inside a Rex terminal, and `orq new` opens the task there. On macOS the Rex app runs the
    server, and `rex` is on the PATH in its terminals.
 
 `orq new` opens the task's session as a window labelled `T-NNNN` in the project's Rex
 session, not focused. If the Rex session does not exist, orq creates it. A window already
-open for the task is left alone. `orq resume` opens it again. `orq clean` leaves the window
+open for the task is left alone. `orq resume` opens it again (a task made on Rex resumes on Rex). `orq clean` leaves the window
 open and says so: close it in Rex. If the Rex server is not reachable, orq stops, prints the
 command to run by hand, and keeps the task and its worktree. Without `rex` installed, orq
 prints the command too.
 
 orq calls `rex` on the machine where it runs. On the VPS, the Rex server and the `rex` CLI
 run on the VPS, and the Mac app connects to it over SSH. Run orq on the VPS: same steps.
+
+## One VPS, many devices
+
+Run everything on one VPS and watch it from your devices, all over Tailscale:
+
+- **The VPS** runs Herdr and the Rex server, and orq (with orq-server, see
+  "One machine or several").
+- **The Mac** uses the Rex app: Add Remote Host, `ssh://` the VPS.
+- **The laptop** uses Herdr.
+- **The iPhone** uses the Rex iOS app.
+
+A task opens in the session host of the terminal `orq new` runs in, and stays there: run
+`orq new` in a Herdr terminal and the task is a Herdr terminal; run it in a Rex terminal
+and the task is a Rex window. `orq resume` reopens it in the same host. `orq status`
+shows all tasks, whatever their host. To start one task on another host, give `--host`.
 
 ## Use
 
@@ -124,7 +163,7 @@ In a project's git repository:
 ```bash
 orq ls                                  # all tasks
 orq show T-0001                         # one task, its links and its last events
-orq resume T-0001                       # start its session again if it is not running (after a restart)
+orq resume T-0001                       # start its session again if it is not running (after a restart), in its host and agent
 orq clean T-0001                        # a merged or dropped task: end its session, remove its worktree and branch
 ```
 
@@ -132,9 +171,10 @@ The sessions run the rest themselves: `orq set-state` (step, status, the questio
 on, the playbook) and `orq create-artifact` (a task file from its template). You answer a
 waiting session by typing in it. A task's PR is found by its branch.
 
-Start a task session with `orq resume`. It sets `ORQ_TASK`, and the guard hooks are active
-only when it is set. Each session runs in a herdr-core terminal named after the task
-(`orq-t-0001`), which stays alive when nobody watches: `hc attach orq-t-0001` in a terminal,
+Start a task session again with `orq resume`. It serves only tasks made by `orq new` (the
+ones in `~/.orq/tasks`) and needs no orq-server. It sets `ORQ_TASK`, and the guard hooks are
+active only when it is set. On a Herdr host, each session runs in a herdr-core terminal
+named after the task (`orq-t-0001`), which stays alive when nobody watches: `hc attach orq-t-0001` in a terminal,
 or the Herdr app (desktop or phone, over SSH), shows it and lets you type. Without `hc`,
 `orq resume` prints the command to run.
 
