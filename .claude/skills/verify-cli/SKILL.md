@@ -1,6 +1,6 @@
 ---
 name: verify-cli
-description: How to drive the `orq` CLI for a check (`orq new`, `orq status`, `orq status --html`) in full isolation, with a temp ORQ_HOME and a fake hc. Use when writing e2e tests or checking the CLI by hand.
+description: How to drive the `orq` CLI for a check (`orq new`, `orq status`, `orq status --html`) in full isolation, with a temp ORQ_HOME and a fake hc or rex. Use when writing e2e tests or checking the CLI by hand.
 ---
 
 # Verify the orq CLI
@@ -95,6 +95,39 @@ chmod +x "$T/hc"
   `cd <home repo> && …` command to start the session by hand.
 - **hc broken:** write a message to `ls-fail` or `get-fail`. **hc not installed:**
   `ORQ_HC=orq-test-no-hc`.
+
+## 4b. The fake rex
+
+With `host = "rex"` in the settings file, `orq` calls `rex`. `ORQ_REX` names the program. Write
+a script like the fake hc: it logs every call's args, answers `ls --json` from a file, and
+fails per subcommand.
+
+```bash
+echo 'host = "rex"' >> "$ORQ_CONFIG"
+export ORQ_REX=$T/rex
+export FAKE_REX_DIR=$T
+cat > "$T/rex" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FAKE_REX_DIR/log"
+[ -f "$FAKE_REX_DIR/$1-stderr" ] && cat "$FAKE_REX_DIR/$1-stderr" >&2
+if [ -f "$FAKE_REX_DIR/$1-exit" ]; then exit "$(cat "$FAKE_REX_DIR/$1-exit")"; fi
+case "$1" in
+  ls) cat "$FAKE_REX_DIR/ls.json" 2>/dev/null || echo '{"sessions":[]}' ;;
+esac
+EOF
+chmod +x "$T/rex"
+```
+
+- **The log** is `$FAKE_REX_DIR/log`, one line of args per call. A session start is
+  `window new -s <session> T-0100 --cwd <home repo> --focus=false -- <agent command>`. If the
+  Rex session is missing, `new <session> --cwd <home repo>` comes first.
+- **Rex session "open":**
+  `echo '{"sessions":[{"label":"proj","windows":[{"label":"T-0100"}]}]}' > "$T/ls.json"`.
+  Without `ls.json`, the list is empty.
+- **Fail a subcommand:** write a number to `$FAKE_REX_DIR/<subcommand>-exit` (for example
+  `echo 4 > "$T/ls-exit"`: the server is not reachable) and a message to
+  `$FAKE_REX_DIR/<subcommand>-stderr`.
+- **rex not installed:** `ORQ_REX=orq-test-no-rex`.
 
 ## 5. E2E tests
 

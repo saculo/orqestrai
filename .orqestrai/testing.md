@@ -13,6 +13,10 @@
 - **hc:** `ORQ_HC` points orq at a fake `hc` script (see `test/herdr.test.ts`); it logs its
   calls and env and can fail `ls` / `get` per test. `ORQ_HC=orq-test-no-hc` (`test/orq.test.ts`) means hc is
   not installed.
+- **rex:** `ORQ_REX` points orq at a fake `rex` script (`.claude/skills/verify-cli`, section 4b)
+  with `host = "rex"` in the settings. It logs args to `$FAKE_REX_DIR/log`, prints
+  `ls.json` for `ls --json`, and exits with the number in `<subcommand>-exit`.
+  `ORQ_REX=orq-test-no-rex` means rex is not installed.
 - **Claude's config:** `test/orq.ts` sets `CLAUDE_CONFIG_DIR` to a fresh temp dir, so no test
   touches the real `~/.claude.json`; `test/herdr.test.ts` gives each test its own
   `CLAUDE_CONFIG_DIR` and asserts the trust entries there.
