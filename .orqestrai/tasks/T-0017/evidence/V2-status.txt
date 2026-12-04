@@ -1,0 +1,5 @@
+PROJECT  TASK    PLAYBOOK  STEP  STATUS          NOTE
+proj     T-0021  feature   new   BLOCKED         stuck
+proj     T-0019  feature   new   WAITING FOR ME  need answer
+proj     T-0020  feature   new   TODO
+-        T-9999  -         -     UNREADABLE      STATE: STATE is missing

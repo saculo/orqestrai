@@ -1,0 +1,15 @@
+Script started on 2026-12-04 09:19:18+01:00 [COMMAND="bun /home/orq/.orqestrai/worktrees/orqestrai/T-0017-a-small-orq-a-launcher-and-a-status-view/packages/cli/src/main.ts status" <not executed on terminal>]
+[H[2JPROJECT  TASK    PLAYBOOK  STEP  STATUS  NOTE
+proj     T-0020  feature   new   TODO
+
+q: quit
+[H[2JPROJECT  TASK    PLAYBOOK  STEP  STATUS   NOTE
+proj     T-0020  feature   new   BLOCKED  changed-live
+
+q: quit
+[H[2JPROJECT  TASK    PLAYBOOK  STEP  STATUS   NOTE
+proj     T-0020  feature   new   BLOCKED  changed-live
+
+q: quit
+
+Script done on 2026-12-04 09:19:25+01:00 [COMMAND_EXIT_CODE="0"]

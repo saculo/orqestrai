@@ -1,0 +1,3 @@
+|ls --json|ORQ_TASK=T-0017|ORQ_STATE=
+|get t1 --json|ORQ_TASK=T-0017|ORQ_STATE=
+|run --bg --outlive-parent --name orq-t-0019 --label herdr.space=sp-proj --cwd /tmp/orq-v-nHuywL/userhome/Projects/home -- env ORQ_TASK=T-0019 ORQ_STATE=/tmp/orq-v-nHuywL/home/tasks/T-0019/STATE claude --model opus --add-dir=/tmp/orq-v-nHuywL/home/worktrees/proj/T-0019-add-x /orq:feature T-0019|ORQ_TASK=T-0017|ORQ_STATE=
