@@ -1,7 +1,7 @@
 // What the page reads from `orq serve` (src/dashboard.ts): the shapes of its JSON, and one
 // function per request. Dates arrive as ISO strings. Only types come from domain.ts: importing
 // its values would bring Effect into the page.
-import type { TaskEvent as DomainEvent, Status, Step, TASK_FILES, Task, TaskLink } from "@orqestrai/core/tasks/domain.ts"
+import type { TaskEvent as DomainEvent, Status, TASK_FILES, Task, TaskLink } from "@orqestrai/core/tasks/domain.ts"
 
 type AsJson<T> = { [K in keyof T]: T[K] extends Date ? string : T[K] }
 
@@ -16,11 +16,6 @@ export type TaskFiles = {
   /** image paths under the task's evidence folder, such as `V1/V1-list.png` */
   evidence: ReadonlyArray<string>
 }
-
-/** The steps, in order. The check below fails to compile when they differ from domain.ts. */
-export const STEPS = ["triage", "plan", "impl", "verify", "learn", "ship"] as const satisfies ReadonlyArray<Step>
-const stepsMatchDomain: Exclude<Step, (typeof STEPS)[number]> extends never ? true : false = true
-void stepsMatchDomain
 
 /** The task files, in the order of the steps; checked against domain.ts the same way. */
 export const FILE_NAMES = ["REQUEST", "RESEARCH", "BRIEF", "SPEC", "VERIFY", "LEARN", "PR"] as const satisfies ReadonlyArray<

@@ -41,6 +41,7 @@ const tasks = HttpApiBuilder.group(
       links: ({ params }) => db.links(params.id),
       findLink: ({ query }) => db.findLink(query.kind, query.ref),
       setPlaybook: ({ params, payload }) => db.setType(params.id, payload.playbook),
+      setRequest: ({ params, payload }) => db.setRequest(params.id, payload.request),
       now: ({ params }) => db.now(params.id),
       fileSums: ({ params }) => db.fileSums(params.id),
       putFiles: ({ params, payload }) => db.putFiles(params.id, payload.put, payload.keep),

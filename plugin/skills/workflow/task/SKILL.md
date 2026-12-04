@@ -31,7 +31,10 @@ The playbooks are this plugin's skills named `playbook-*`. Each description says
 1. Read `REQUEST.md`. Compare it with each playbook's description.
 2. One fits clearly: record it with `orq set-state <id> triage "IN PROGRESS" --playbook <name>`
    (the name without `playbook-`), load it, and start its first step.
-3. None fits, or two do: ask (Messages) one question: which playbook, with the options
+3. Feature is the default: when no other playbook fits clearly, use it. A request that
+   asks only a question (answer, evidence, recommendation, no product code change) fits
+   `research`.
+4. Two fit equally, or you cannot tell: ask (Messages) one question: which playbook, with the options
    and the one you recommend and why. End your turn. Record the user's choice as above.
 
 You choose once. When a later step shows the task is of another kind (a bug fix that turns

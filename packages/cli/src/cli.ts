@@ -119,6 +119,15 @@ const setState = Command.make(
     }),
 ).pipe(Command.withDescription("record the task's step and status (--note, --playbook); its files go to the server too"), withState)
 
+const setRequest = Command.make("set-request", { id, request: Argument.String("request") }, ({ id, request }) =>
+  Effect.gen(function* () {
+    const db = yield* TaskStore
+    yield* db.setRequest(id, request)
+    const task = yield* db.get(id)
+    yield* Console.log(`${task.id}  ${task.branch}`)
+  }),
+).pipe(Command.withDescription("replace a backlog task's request (its title and REQUEST.md)"), withState)
+
 const show = Command.make("show", { id }, ({ id }) =>
   Effect.gen(function* () {
     const db = yield* TaskStore
@@ -165,7 +174,7 @@ const createArtifact = Command.make("create-artifact", { id, name: Argument.Lite
 
 const orq = Command.make("orq").pipe(
   Command.withDescription("orqestrai mechanics. The workflow is in the skills."),
-  Command.withSubcommands([init, newTask, start, resume, ls, show, setState, createArtifact, cleanTask, trigger, watch]),
+  Command.withSubcommands([init, newTask, start, resume, ls, show, setState, setRequest, createArtifact, cleanTask, trigger, watch]),
 )
 
 /** Where orq picks its session adapters: Claude Code, the command-prefix sandbox, hc. */

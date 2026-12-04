@@ -32,3 +32,8 @@
   or none). _Avoid_: container.
 - **TaskStore**: where orq-server keeps task state: tasks, events, links and task files (SQLite
   now). Only orq-server uses it. _Avoid_: database (say *the state*), db.
+- **Research (task)**: a task that answers a question with evidence and a recommendation and
+  changes no product code. It runs the research playbook; its result is a report in
+  `docs/research/`. _Avoid_: spike, investigation. Not the same as the **research step**
+  (`orq set-state <id> research`, only in the research playbook) or `RESEARCH.md` (the
+  feature playbook's triage file, which a research task does not write).

@@ -5,7 +5,7 @@ import { TaskTags } from "./TaskTags.tsx"
 
 type Props = { columns: ReadonlyArray<BoardColumn>; selectedId: string | null; onSelect: (taskId: string) => void; now: number }
 
-/** The board: one column per step, then the finished tasks. */
+/** The board: one column per status group (TODO, IN PROGRESS, WAITING, DONE), the same for every playbook. */
 export const TaskBoard = ({ columns, selectedId, onSelect, now }: Props) => (
   <main className="board" aria-label="Board">
     <div className="cols">
