@@ -217,3 +217,4 @@ launcher the other work waits on.
 - W3.1: agy also gets `ORQ_TASK` and `ORQ_STATE`, because the playbooks find STATE the same way in both harnesses.
 - W3.1: the Harness port keeps `untrust` (no-op for agy) while `orq clean` uses it; T-0018 removes both.
 - W3.1: the careful JSON-config edit moved to `sessions/json-file.ts`, shared by the Claude and agy trust.
+- W4.1: a broken or missing STATE is a row with status UNREADABLE and the reason as its note, sorted by id with the rest; live mode needs both stdin and stdout to be terminals, else it prints once.

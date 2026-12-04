@@ -20,6 +20,7 @@ import { baseBranch, projectSpace, topLevel } from "./git.ts"
 import { install } from "./init.ts"
 import { newTask } from "./new.ts"
 import { syncMerged } from "./pr.ts"
+import { status } from "./status.ts"
 import { templates } from "./templates.ts"
 import { trigger } from "./trigger.ts"
 import { VERSION } from "./version.ts"
@@ -137,6 +138,12 @@ const ls = Command.make("ls", {}, () =>
   }),
 ).pipe(Command.withDescription("all tasks"), withState)
 
+const statusCmd = Command.make(
+  "status",
+  { html: Flag.Boolean("html").pipe(Flag.withDefault(false), Flag.withDescription("write ~/.orq/status.html and print its path")) },
+  ({ html }) => status(html),
+).pipe(Command.withDescription("the tasks: one row each, what waits on you first; live on a terminal (q quits)"))
+
 const cleanTask = Command.make("clean", { id }, ({ id }) =>
   Effect.gen(function* () {
     for (const line of yield* clean(id)) yield* Console.log(line)
@@ -159,7 +166,7 @@ const createArtifact = Command.make("create-artifact", { id, name: Argument.Lite
 
 const orq = Command.make("orq").pipe(
   Command.withDescription("orqestrai mechanics. The workflow is in the skills."),
-  Command.withSubcommands([init, create, resume, ls, show, setState, setRequest, createArtifact, cleanTask, trigger]),
+  Command.withSubcommands([init, create, resume, statusCmd, ls, show, setState, setRequest, createArtifact, cleanTask, trigger]),
 )
 
 /** The Harness adapter the `agent` setting names. */
