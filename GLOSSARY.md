@@ -6,26 +6,29 @@
 - **Project's space**: the Herdr space a project's task sessions open in: `herdr_session` in
   `.orqestrai/config.toml`, else the repository's directory name. It is *open* when at least
   one live terminal is in it (hc cannot list spaces).
-- **Task session**: the Claude session orq starts for one task, in the hc terminal
-  `orq-t-NNNN`, in the task's worktree. Not a Herdr space.
+- **Task session**: the agent session (`claude` or agy) orq starts for one task, in the hc
+  terminal `orq-t-NNNN`. It runs in the home repo with the worktree added (`--add-dir`), not
+  in the worktree (ADR 0004). Not a Herdr space.
+- **Home repo**: the folder every task session runs in, `~/Projects/home` (setting `home`,
+  env `ORQ_HOME_REPO`). Not `ORQ_HOME`, which is orq's `~/.orq` folder.
+- **STATE**: the file `~/.orq/tasks/T-NNNN/STATE`, a task's state for `orq new` and
+  `orq status` (`docs/state.md`). orq writes it once; the playbooks write the rest.
 - **Backlog task**: a task that was added but not started: status TODO and no worktree, branch
   or session. The dashboard shows these as the backlog. _Avoid_: queued task, pending task.
-- **Start (a task)**: make a backlog task's branch and worktree from the latest base branch and
-  open its task session (`orq start`). A started task is never started again; it is resumed.
+- **Start (a task)**: was `orq start` (removed in T-0017); `orq new` now makes the branch,
+  worktree and session at once. A started task is never started again; it is resumed.
 - **Automation**: a file `.orqestrai/automations/<name>.md` in a project: front matter
   (`provider`, `event`, `labels`) says when it fires, the body is the request template.
 - **Trigger**: an outside event that adds a backlog task, now a label on a GitHub issue
-  (`orq trigger github`, in a GitHub Actions job). A trigger always starts its task:
-  `orq watch` runs `orq start` for it.
-- **Watch**: `orq watch`, on the sessions' machine: keeps orq-server's `/starts` stream open and
-  starts the tasks the triggers added.
+  (`orq trigger github`, in a GitHub Actions job). Since T-0017 nothing starts it
+  (`orq watch` is removed); T-0018 removes the trigger.
 - **Task repo**: a task's `repo` field. For a GitHub task that has not started it is the GitHub
   name (`owner/name`, the only form the trigger accepts); `orq start` replaces it with the
   checkout's path from `[github] repos`. Code that runs git or reads files there must first
   check that it is a path (`orq clean` of a never-started task).
-- **Harness**: the program that runs a task session and its agent (Claude Code now; Antigravity
-  and pi later). orq starts it and pre-trusts the worktree for it. _Avoid_: agent (that word is
-  for the plugin's subagents: implementer, reviewer…), runner.
+- **Harness**: the program that runs a task session and its agent (Claude Code, or agy when
+  the `agent` setting says so; pi later). orq starts it and pre-trusts the home repo for it.
+  _Avoid_: agent (that word is for the plugin's subagents: implementer, reviewer…), runner.
 - **Session host**: what keeps a task session alive and lets you attach to it (herdr-core
   now). _Avoid_: terminal manager.
 - **Sandbox**: the command a task session runs inside, limiting what it can touch (Fence now,

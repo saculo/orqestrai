@@ -32,7 +32,8 @@ export FAKE_HC_DIR=$T
 mkdir -p "$HOME"
 ```
 
-Settings file keys: `home`, `agent`, `model`, `add_dirs`, and a `[projects]` table of
+Settings file keys: `home` (the home repo, the session's cwd; default `~/Projects/home`
+under the temp `HOME`), `agent`, `model`, `add_dirs`, and a `[projects]` table of
 project name to checkout path:
 
 ```toml
@@ -55,7 +56,7 @@ git -C "$T/proj" push -q origin main
 ```
 
 Put the checkout path in `[projects]`. `orq new --project proj --playbook <b> "<request>"` then
-writes `$ORQ_HOME/tasks/T-0001/STATE`, makes a worktree under `$ORQ_HOME/worktrees/proj/`, and
+writes `$ORQ_HOME/tasks/T-0019/STATE` (numbers start at T-0019), makes a worktree under `$ORQ_HOME/worktrees/proj/`, and
 opens a session through hc. Check the result by reading STATE, listing the worktree, and
 reading the hc log. The state is plain files: read them.
 
@@ -81,7 +82,7 @@ chmod +x "$T/hc"
 ```
 
 - **The log** is `$FAKE_HC_DIR/log`, one line per call: `<HC_TERMINAL_ID>|<args>`. A session
-  start is a line `|run --bg --outlive-parent --name orq-t-0001 --label herdr.space=<label> --cwd <worktree> -- ...`.
+  start is a line `|run --bg --outlive-parent --name orq-t-0019 --label herdr.space=<label> --cwd <home repo> -- env ORQ_TASK=… ORQ_STATE=… claude … --add-dir=<worktree> …`.
   If the file does not exist, hc was never called.
 - **Space "open":** a live terminal whose `where` starts with the project's directory name,
   and a `get-<address>.json` with the space label:
@@ -90,7 +91,8 @@ chmod +x "$T/hc"
   echo '{"labels":{"herdr.space":"sp-proj"}}' > "$T/get-t1.json"
   ```
 - **Space "not open":** leave `terminals.json` missing (empty list), or list only other spaces.
-  `orq` then keeps the task and says what to do (`orq resume T-0001`).
+  `orq` then exits non-zero, keeps the task and prints the space to open and a
+  `cd <home repo> && …` command to start the session by hand.
 - **hc broken:** write a message to `ls-fail` or `get-fail`. **hc not installed:**
   `ORQ_HC=orq-test-no-hc`.
 
@@ -104,6 +106,9 @@ Timeouts are not failures (`.orqestrai/testing.md`): on a loaded machine a test 
 several `orq` processes can pass bun's 5000 ms. Before calling a test red, run
 `bun test --timeout 60000 <file>`; only what fails then is real. Give a slow test its own
 timeout as a third argument.
+
+Your test file is part of the quality gate: run `bunx biome ci <file>` before you call it done
+(no non-null assertions `!`; narrow with a check instead).
 
 ## 6. Checks by hand
 

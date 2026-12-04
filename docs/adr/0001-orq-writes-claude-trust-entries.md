@@ -1,6 +1,6 @@
 # 1. orq writes the folder-trust entry into Claude's own config
 
-**Status:** accepted (T-0002)
+**Status:** accepted (T-0002); since ADR 0004 the trusted folder is the home repo, not the worktree
 
 ## Context
 Claude Code asks "do you trust this folder?" the first time it runs in a folder. A task
