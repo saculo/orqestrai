@@ -17,7 +17,7 @@
   touches the real `~/.claude.json`; `test/herdr.test.ts` gives each test its own
   `CLAUDE_CONFIG_DIR` and asserts the trust entries there.
 - **orq's settings:** `test/orq.ts` sets `ORQ_CONFIG` to `test/no-config.toml`.
-- **`orq new` / `orq status`** need no orq-server (ADR 0004): give the test its own `ORQ_HOME`
+- **`orq new` / `orq status`** need no orq-server (ADR 0005): give the test its own `ORQ_HOME`
   (tasks, worktrees), `ORQ_CONFIG` with `[projects]`, `HOME`, a bare git origin and the fake hc
   (`test/new.test.ts`, `.claude/skills/verify-cli`). Make a task with `orq new`, then edit its
   STATE as a playbook would.

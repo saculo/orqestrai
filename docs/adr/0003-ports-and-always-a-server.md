@@ -1,6 +1,6 @@
 # 3. The core reaches outside programs through ports; orq always talks to orq-server
 
-**Status:** accepted (T-0006); `orq new` and `orq status` use no server since ADR 0004
+**Status:** accepted (T-0006); `orq new` and `orq status` use no server since ADR 0005
 
 ## Context
 The core called Claude Code, Fence and hc directly, so a second harness (Antigravity, pi) or

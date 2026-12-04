@@ -1,4 +1,4 @@
-# 4. Task state is a STATE file that orq only creates; sessions run from the home repo
+# 5. Task state is a STATE file that orq only creates; sessions run from the home repo
 
 **Status:** accepted (T-0017). Replaces the "always a server" part of ADR 0003 for `orq new`
 and `orq status`; changes which folder ADR 0001 trusts.

@@ -8,7 +8,7 @@
   one live terminal is in it (hc cannot list spaces).
 - **Task session**: the agent session (`claude` or agy) orq starts for one task, in the hc
   terminal `orq-t-NNNN`. It runs in the home repo with the worktree added (`--add-dir`), not
-  in the worktree (ADR 0004). Not a Herdr space.
+  in the worktree (ADR 0005). Not a Herdr space.
 - **Home repo**: the folder every task session runs in, `~/Projects/home` (setting `home`,
   env `ORQ_HOME_REPO`). Not `ORQ_HOME`, which is orq's `~/.orq` folder.
 - **STATE**: the file `~/.orq/tasks/T-NNNN/STATE`, a task's state for `orq new` and
