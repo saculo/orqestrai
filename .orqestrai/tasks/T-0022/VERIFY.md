@@ -1,6 +1,6 @@
 ---
 id: T-0022
-status: draft
+status: passed
 round: 1
 ---
 
@@ -27,7 +27,7 @@ Not configured: none.
 | V1 | AC2, AC7 | VERIFIED | `REX_BLOCK` set, `host = "herdr"`: line `host rex (Rex terminal), agent claude (default)`; fake rex got `window new -s proj T-0100`; fake hc never called. `evidence/V1-rex-terminal.txt`, e2e `test/session-host-choice.test.ts` |
 | V2 | AC8 | VERIFIED | `orq resume T-0100` with `HC_TERMINAL_ID` set: `host rex (the task), agent claude (the task)`; rex got the window again, hc nothing. `evidence/V2-resume-task.txt` (checked) |
 | V3 | AC1, AC3, AC4, AC6 | VERIFIED | `--host herdr --agent agy` from a Rex shell: `host herdr (--host), agent agy (--agent)`, hc ran the agy command, rex no calls; `--host tmux`: non-zero, `allowed: herdr, rex`, tasks folder unchanged. `evidence/V3-flags.txt`, `evidence/V3-bad-host.txt` |
-| V4 | AC10 | INCONCLUSIVE | not sent: no `verify-docs` skill |
+| V4 | AC10 | manual | Q19: the user reads the README at the PR (no verify-docs skill) |
 | V5 | AC2 | manual | at the PR, on the VPS with a real Rex terminal |
 
 ### Review (reviewer)
@@ -48,9 +48,9 @@ tests, files this change does not touch; with `--timeout 60000` the suite is gre
 `.orqestrai/testing.md` says.
 
 ### Outcome
-Waiting: V4 cannot run, no `verify-docs` skill. Everything else passed.
+passed. V4 became manual (Q19, the user's choice); V4 and V5 wait for the user at the PR.
 
-Root causes: `check:V4:no verify-docs skill`
+Root causes: none
 
 ## For the PR body
 - R1: the fixtures of `test/new-host.test.ts` and `test/resume.test.ts` are duplicated; a shared module would help.

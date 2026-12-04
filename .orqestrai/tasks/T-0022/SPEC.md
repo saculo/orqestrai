@@ -114,7 +114,7 @@ Facts found in plan (code):
 | V1 | AC2, AC7 | cli | e2e | In a shell with `REX_BLOCK` set and `host = "herdr"` in the settings, run `orq new --project p --playbook feature "x"`: the fake rex gets the window for the task, fake hc gets nothing, and the output has a line naming rex and the Rex terminal | e2e test; its output |
 | V2 | AC8 | cli | e2e | Start a task as in V1, then run `orq resume <id>` with `HC_TERMINAL_ID` set instead: the task's window opens in the fake rex again, and the line says the task decided | e2e test; its output |
 | V3 | AC1, AC3, AC4, AC6 | cli | e2e | `orq new --host herdr --agent agy` from the Rex shell: the fake hc runs the agy command, the line names both flags; `orq new --host tmux`: error with `herdr, rex`, no task folder | e2e test; its output |
-| V4 | AC10 | docs | driven | Read README: the "One VPS, many devices" section has the three devices, Tailscale, the host rule and `orq status`; Configure lists `agent`, `[projects]`, `--host`, `--agent`. A test cannot judge prose. | quoted README lines |
+| V4 | AC10 | docs | manual | At the PR: read README: the "One VPS, many devices" section has the three devices, Tailscale, the host rule and `orq status`; Configure lists `agent`, `[projects]`, `--host`, `--agent`. Manual since Q19: no verify-docs skill, and one read costs less than one. | the user's word at the PR |
 | V5 | AC2 | cli | manual | At the PR, on the VPS: run `env \| grep ^REX_` in a Rex terminal and `orq new` there; the task opens as a Rex window. No agent here has Rex or its docs (`rex` not installed, docs unreachable). | the user's word at the PR |
 
 ## Risk
