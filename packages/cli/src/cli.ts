@@ -174,7 +174,7 @@ const orq = Command.make("orq").pipe(
 const HarnessLayer = Layer.unwrap(
   Effect.gen(function* () {
     const { agent } = yield* OrqConfig
-    return agent === "agy" ? AgyHarness : ClaudeCodeHarness
+    return Option.getOrElse(agent, () => "claude") === "agy" ? AgyHarness : ClaudeCodeHarness
   }),
 )
 
@@ -182,7 +182,7 @@ const HarnessLayer = Layer.unwrap(
 const HostLayer = Layer.unwrap(
   Effect.gen(function* () {
     const { sessionHost } = yield* OrqConfig
-    return sessionHost === "rex" ? RexSessionHost : HcSessionHost
+    return Option.getOrElse(sessionHost, () => "herdr") === "rex" ? RexSessionHost : HcSessionHost
   }),
 )
 

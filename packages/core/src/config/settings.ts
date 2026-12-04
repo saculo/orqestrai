@@ -1,5 +1,6 @@
 // The settings file, ~/.config/orqestrai/config.toml (ORQ_CONFIG names another). Each key fills
-// in its ORQ_<KEY> variable before anything reads it; a variable that is already set wins.
+// in its ORQ_<KEY> variable before anything reads it; a variable that is already set wins
+// (except `host` and `agent`, which only the file sets).
 // So the rest of orq reads only variables, and tests and containers can still set them.
 import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -76,11 +77,16 @@ export const settingsEnv = (s: Settings): Record<string, string> => {
  * the program entry prints it and exits. */
 export const loadSettings = (): string | undefined => {
   const file = process.env.ORQ_CONFIG ?? join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "orqestrai", "config.toml")
+  // host and agent come only from the file: a variable set by hand never reaches config, with or without a file
+  for (const { name } of Object.values(CHOICES)) delete process.env[name]
   if (!existsSync(file)) return undefined
   try {
     const parsed: unknown = Bun.TOML.parse(readFileSync(file, "utf8"))
     const env = settingsEnv(table(parsed, "file"))
-    for (const [name, value] of Object.entries(env)) process.env[name] ??= value
+    for (const [name, value] of Object.entries(env)) {
+      if (Object.values(CHOICES).some((c) => c.name === name)) process.env[name] = value
+      else process.env[name] ??= value
+    }
     return undefined
   } catch (e) {
     return `orq: ${file}: ${e instanceof Error ? e.message : String(e)}`
