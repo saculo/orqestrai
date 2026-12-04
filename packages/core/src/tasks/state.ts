@@ -60,8 +60,8 @@ export const parseState = (text: string): ParsedState => {
   }
 }
 
-/** The first task number is T-0019. */
-const FIRST = 19
+/** The first task number is T-0100; the old backlog went up to T-0021. */
+const FIRST = 100
 
 /** The id after the highest task folder name in `names`; names that are not task ids are ignored. */
 export const nextTaskId = (names: ReadonlyArray<string>, skip = 0): string => {

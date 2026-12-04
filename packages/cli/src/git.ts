@@ -12,7 +12,8 @@ export const topLevel = (cwd?: string) =>
 /** The part of .orqestrai/config.toml that orq reads; the rest is for the skills. */
 const ProjectConfig = Schema.Struct({
   base_branch: Schema.optional(Schema.NonEmptyString),
-  herdr_session: Schema.optional(Schema.NonEmptyString), // the Herdr space its task terminals open in
+  session: Schema.optional(Schema.NonEmptyString), // the project's session name: names the session host's space
+  herdr_session: Schema.optional(Schema.NonEmptyString), // the older name of session
 })
 const readProjectConfig = Schema.decodeUnknownOption(ProjectConfig)
 
@@ -28,8 +29,13 @@ const projectKey = (root: string, key: keyof typeof ProjectConfig.Type) =>
     return readProjectConfig(toml).pipe(Option.flatMapNullishOr((c) => c[key]))
   })
 
-/** The project's Herdr space: herdr_session from .orqestrai/config.toml, else the repo's directory name. */
-export const projectSpace = (root: string) => projectKey(root, "herdr_session").pipe(Effect.map(Option.getOrElse(() => basename(root))))
+/** The project's session name: session, else herdr_session from .orqestrai/config.toml, else the repo's directory name. */
+export const projectSpace = (root: string) =>
+  Effect.gen(function* () {
+    const session = yield* projectKey(root, "session")
+    if (Option.isSome(session)) return session.value
+    return Option.getOrElse(yield* projectKey(root, "herdr_session"), () => basename(root))
+  })
 
 /** base_branch from .orqestrai/config.toml, else origin's HEAD, else "main". */
 export const baseBranch = (root: string) =>

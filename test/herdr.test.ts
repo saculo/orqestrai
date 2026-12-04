@@ -188,6 +188,20 @@ describe("the task session of orq new", () => {
     expect(hcRuns()).toEqual([expect.stringContaining("--label herdr.space=sp-meal ")])
   })
 
+  test.each([
+    ["session", 'session = "meals"\n'],
+    ["session wins over herdr_session", 'herdr_session = "old"\nsession = "meals"\n'],
+  ])("B6: the project key %s names the space", (_name, config) => {
+    mkdirSync(join(checkout, ".orqestrai"))
+    writeFileSync(join(checkout, ".orqestrai", "config.toml"), config)
+    git(checkout, "add", "-A")
+    git(checkout, "commit", "-q", "-m", "config")
+    spaceOpen("meals", "sp-meals")
+    spaceOpen("old", "sp-old")
+    orqNew()
+    expect(hcRuns()).toEqual([expect.stringContaining("--label herdr.space=sp-meals ")])
+  })
+
   test("without herdr_session the space is the repo's directory name", () => {
     spaceOpen("home", "sp-home", "t9")
     spaceOpen("proj", "sp-proj")

@@ -23,7 +23,8 @@ claude plugin install orq@orqestrai     # skills, agents and the guard hook
 Update with `bun update -g orqestrai` and `claude plugin update orq@orqestrai`.
 
 Then, in each project's git repository, `orq init` writes `.orqestrai/config.toml`: the
-base branch (`base_branch`). Optional there: `herdr_session = "meal-prep"`, the Herdr
+base branch (`base_branch`). Optional there: `session = "meal-prep"`, the name of the
+project's Rex session and Herdr space (it wins over `herdr_session`), or `herdr_session = "meal-prep"`, the Herdr
 space the project's task terminals open in, as new tabs. Without it, the space is named like
 the repository's directory. A task session starts only in that space, never in another one.
 Only the Herdr app creates spaces, so the space must be open with a terminal in it. If it is
@@ -48,7 +49,10 @@ repos = { "me/my-app" = "~/Projects/my-app" } # repo → its checkout
 ```
 
 Other keys: `model` (the task session's, default `opus`), `data` (worktrees, archive and
-state, default `~/.orqestrai`), `hc` (the herdr-core command, default `hc`). `ORQ_CONFIG` names
+state, default `~/.orqestrai`), `hc` (the herdr-core command, default `hc`), `host` (the
+session host: `herdr`, the default, or `rex`; anything else is an error), `rex` (the rex
+command, default `rex`) and `home` (the home repo the task sessions run in, default
+`~/Projects/home`). `ORQ_CONFIG` names
 another file. Secrets never go in this file. An
 environment variable `ORQ_<KEY>` (e.g. `ORQ_SERVER`) overrides a key. A key orq does not
 know is an error.
@@ -87,6 +91,31 @@ orq-server --socket ~/.orqestrai/orq.sock --port 7400     # 127.0.0.1:7400
 
 The task files and screenshots come from copies the CLI sends to the server whenever a step
 reports (`orq set-state`), so they show wherever orq-server runs.
+
+## Rex (macOS and Linux)
+
+Rex is a second session host. With `host = "rex"`, a task session is a window in the
+project's Rex session instead of a Herdr terminal.
+
+1. Install orq from a checkout: `bun install`, then `ln -s "$PWD/bin/orq" ~/.local/bin/orq`.
+   Add the Claude plugin as in Install.
+2. In `~/.config/orqestrai/config.toml` set `host = "rex"`. Optional: `rex` (the rex
+   command, default `rex`) and `home` (the home repo the sessions run in, default
+   `~/Projects/home`, on macOS `/Users/<you>/Projects/home`).
+3. In the project's `.orqestrai/config.toml`, `session = "meal-prep"` names the Rex session.
+   Without it, orq uses `herdr_session`, then the repository's folder name.
+4. Run orq from a Claude session inside a Rex terminal. On macOS the Rex app runs the
+   server, and `rex` is on the PATH in its terminals.
+
+`orq new` opens the task's session as a window labelled `T-NNNN` in the project's Rex
+session, not focused. If the Rex session does not exist, orq creates it. A window already
+open for the task is left alone. `orq resume` opens it again. `orq clean` leaves the window
+open and says so: close it in Rex. If the Rex server is not reachable, orq stops, prints the
+command to run by hand, and keeps the task and its worktree. Without `rex` installed, orq
+prints the command too.
+
+orq calls `rex` on the machine where it runs. On the VPS, the Rex server and the `rex` CLI
+run on the VPS, and the Mac app connects to it over SSH. Run orq on the VPS: same steps.
 
 ## Use
 

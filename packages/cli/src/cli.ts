@@ -8,6 +8,7 @@ import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { AgyHarness } from "@orqestrai/core/sessions/adapters/agy/harness.ts"
 import { ClaudeCodeHarness } from "@orqestrai/core/sessions/adapters/claude-code/harness.ts"
 import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
+import { RexSessionHost } from "@orqestrai/core/sessions/adapters/rex/rex.ts"
 import { PrefixSandbox } from "@orqestrai/core/sessions/adapters/sandbox-prefix/sandbox.ts"
 import { closeSession, openSession } from "@orqestrai/core/sessions/session.ts"
 import { headline, OrqError, STATUSES, STEPS, stamp, TaskType, TEMPLATES } from "@orqestrai/core/tasks/domain.ts"
@@ -177,8 +178,16 @@ const HarnessLayer = Layer.unwrap(
   }),
 )
 
-/** Where orq picks its session adapters: the agent's harness, the command-prefix sandbox, hc. */
-const SessionLayer = Layer.mergeAll(HarnessLayer, PrefixSandbox, HcSessionHost)
+/** The SessionHost adapter the `host` setting names: herdr-core (hc) or Rex. */
+const HostLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const { sessionHost } = yield* OrqConfig
+    return sessionHost === "rex" ? RexSessionHost : HcSessionHost
+  }),
+)
+
+/** Where orq picks its session adapters: the agent's harness, the command-prefix sandbox, the session host. */
+const SessionLayer = Layer.mergeAll(HarnessLayer, PrefixSandbox, HostLayer)
 
 const AppLayer = SessionLayer.pipe(Layer.provideMerge(OrqConfig.layer.pipe(Layer.provideMerge(BunServices.layer))))
 

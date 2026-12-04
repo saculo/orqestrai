@@ -12,6 +12,10 @@ const settings = Config.all({
   ),
   /** herdr-core's `hc`, which keeps the task sessions (the settings file's `hc`) */
   hc: Config.String("ORQ_HC").pipe(Config.withDefault("hc")),
+  /** the `rex` binary, the second session host (the settings file's `rex`) */
+  rex: Config.String("ORQ_REX").pipe(Config.withDefault("rex")),
+  /** which program keeps the task sessions (the settings file's `host`) */
+  sessionHost: Config.Literals(["herdr", "rex"], "ORQ_SESSION_HOST").pipe(Config.withDefault("herdr" as const)),
   /** command the task session runs inside, e.g. "fence --" for the Fence sandbox; empty: none */
   sandbox: Config.String("ORQ_SANDBOX").pipe(Config.withDefault("")),
   /** directories every task session also gets, with --add-dir, separated by ":" (e.g. a home repo's shared skills) */

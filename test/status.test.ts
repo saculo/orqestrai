@@ -62,7 +62,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-/** The tasks of B9: T-0019 todo, 20 waiting 1 h, 21 waiting 5 h, 22 blocked, 23 merged 4 days ago, 24 merged now, 25 no STATE. */
+/** The tasks of B9: T-0100 todo, 101 waiting 1 h, 102 waiting 5 h, 103 blocked, 104 merged 4 days ago, 105 merged now, 106 no STATE. */
 const theB9Tasks = () => {
   const ids = ["a todo", "b", "c", "d", "e", "f"].map(aTask)
   edited(ids[1] as string, { status: "WAITING FOR ME", note: "which colour?" }, 3_600_000)
@@ -70,7 +70,7 @@ const theB9Tasks = () => {
   edited(ids[3] as string, { status: "BLOCKED", note: "CI is red" }, 1000)
   edited(ids[4] as string, { status: "MERGED", step: "ship" }, 4 * DAY)
   edited(ids[5] as string, { status: "MERGED", step: "ship" })
-  mkdirSync(join(orqHome, "tasks", "T-0025"))
+  mkdirSync(join(orqHome, "tasks", "T-0106"))
   return ids
 }
 
@@ -80,22 +80,22 @@ describe("orq status", () => {
     const r = orq("status")
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
-    // T-0022 blocked; T-0021 waited longer than T-0020; T-0019 todo; T-0024 merged today; T-0025 broken; T-0023 is hidden
-    expect(order(r.out)).toEqual(["T-0022", "T-0021", "T-0020", "T-0019", "T-0024", "T-0025"])
+    // T-0103 blocked; T-0102 waited longer than T-0101; T-0100 todo; T-0105 merged today; T-0106 broken; T-0104 is hidden
+    expect(order(r.out)).toEqual(["T-0103", "T-0102", "T-0101", "T-0100", "T-0105", "T-0106"])
     expect(r.out).toContain("CI is red")
     expect(r.out).toContain("ok to merge?")
-    expect(r.out).toMatch(/T-0025.*STATE/)
+    expect(r.out).toMatch(/T-0106.*STATE/)
   })
 
   test("a task folder with an unreadable STATE is a row and the others still show", () => {
     const id = aTask("one")
     const bad = readFileSync(stateFile(id), "utf8").replace(/^status: .*$/m, "status: nonsense")
-    mkdirSync(join(orqHome, "tasks", "T-0020"))
-    writeFileSync(stateFile("T-0020"), bad)
+    mkdirSync(join(orqHome, "tasks", "T-0101"))
+    writeFileSync(stateFile("T-0101"), bad)
     const r = orq("status")
     expect(r.code).toBe(0)
-    expect(order(r.out)).toEqual(["T-0019", "T-0020"])
-    expect(r.out).toMatch(/T-0020.*status "nonsense"/)
+    expect(order(r.out)).toEqual(["T-0100", "T-0101"])
+    expect(r.out).toMatch(/T-0101.*status "nonsense"/)
   })
 
   test("with no tasks it says so", () => {
@@ -111,7 +111,7 @@ describe("orq status", () => {
     const path = join(orqHome, "status.html")
     expect(r.out.trim()).toBe(path)
     const html = readFileSync(path, "utf8")
-    expect(order(html)).toEqual(["T-0022", "T-0021", "T-0020", "T-0019", "T-0024", "T-0025"])
+    expect(order(html)).toEqual(["T-0103", "T-0102", "T-0101", "T-0100", "T-0105", "T-0106"])
     expect(html).toContain("CI is red")
   })
 

@@ -33,6 +33,6 @@ A file that does not follow this is unreadable: `orq status` shows the reason in
 
 ## Task numbers
 
-The number is the highest folder in `~/.orq/tasks` plus one, and at least `T-0019`. `orq new`
+The number is the highest folder in `~/.orq/tasks` plus one, and at least `T-0100`. `orq new`
 makes the folder with a plain `mkdir`. When the folder exists (another launch took the number),
 it takes the next number. The code is `packages/core/src/tasks/state.ts`.

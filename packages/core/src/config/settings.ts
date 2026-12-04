@@ -13,15 +13,25 @@ const KEYS: Record<string, string> = {
   model: "ORQ_MODEL",
   data: "ORQ_DATA",
   hc: "ORQ_HC",
+  rex: "ORQ_REX",
   // the home repo the task session runs in; not ORQ_HOME, which is orq's own root (~/.orq)
   home: "ORQ_HOME_REPO",
 }
-const AGENTS = ["claude", "agy"]
-const TABLES = ["add_dirs", "github", "projects", "agent"]
+/** Keys that take one of a few values: the variable and the values. */
+const CHOICES: Record<string, { name: string; values: string[] }> = {
+  agent: { name: "ORQ_AGENT", values: ["claude", "agy"] },
+  host: { name: "ORQ_SESSION_HOST", values: ["herdr", "rex"] },
+}
+const TABLES = ["add_dirs", "github", "projects"]
 
 const path = (v: unknown, key: string) => {
   if (typeof v !== "string") throw new Error(`${key} must be a string`)
   return v.startsWith("~/") ? join(homedir(), v.slice(2)) : v
+}
+
+const choice = (v: unknown, key: string, values: string[]) => {
+  if (typeof v !== "string" || !values.includes(v)) throw new Error(`${key} must be one of ${values.join(", ")}`)
+  return v
 }
 
 const isTable = (v: unknown): v is Settings => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -37,9 +47,10 @@ const only = (t: Settings, allowed: string[], where: string) => {
 
 /** The variables a parsed settings file gives, with `~/` expanded in paths. */
 export const settingsEnv = (s: Settings): Record<string, string> => {
-  only(s, [...Object.keys(KEYS), ...TABLES], "")
+  only(s, [...Object.keys(KEYS), ...Object.keys(CHOICES), ...TABLES], "")
   const env: Record<string, string> = {}
   for (const [key, name] of Object.entries(KEYS)) if (s[key] !== undefined) env[name] = path(s[key], key)
+  for (const [key, { name, values }] of Object.entries(CHOICES)) if (s[key] !== undefined) env[name] = choice(s[key], key, values)
   if (s.add_dirs !== undefined) {
     if (!Array.isArray(s.add_dirs)) throw new Error("add_dirs must be a list of paths")
     env.ORQ_ADD_DIRS = s.add_dirs.map((d) => path(d, "add_dirs")).join(":")
@@ -52,10 +63,6 @@ export const settingsEnv = (s: Settings): Record<string, string> => {
       env.ORQ_GITHUB_REPOS = Object.entries(table(github.repos, "github.repos"))
         .map(([repo, dir]) => `${repo}=${path(dir, `github.repos.${repo}`)}`)
         .join(",")
-  }
-  if (s.agent !== undefined) {
-    if (typeof s.agent !== "string" || !AGENTS.includes(s.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`)
-    env.ORQ_AGENT = s.agent
   }
   // each project and its checkout
   if (s.projects !== undefined)
