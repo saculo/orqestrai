@@ -47,7 +47,7 @@ const liveSessions = (hand: string) =>
     return decoded.sessions
   })
 
-/** `rex new`: the session of the project, in the home repo. Returns rex's exit code, 127 when rex is not there. */
+/** `rex new`: the session of the project, in the folder orq runs in. Returns rex's exit code, 127 when rex is not there. */
 const createSession = (space: string, cwd: string) =>
   Effect.gen(function* () {
     const made = yield* rex(["new", space, "--cwd", cwd])

@@ -1,5 +1,5 @@
 // `orq new` opens the task session in herdr-core, against a fake `hc` that logs its calls and lists the
-// terminals in terminals.json. The session runs in the home repo; the harness trusts the home repo.
+// terminals in terminals.json. The session runs in the folder orq runs in; the harness trusts the folder orq runs in.
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import {
@@ -31,7 +31,7 @@ case "$1" in
 esac
 `
 
-let dir: string, checkout: string, home: string, orqHome: string, config: string, agyHome: string
+let dir: string, checkout: string, runDir: string, orqHome: string, config: string, agyHome: string
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -41,11 +41,10 @@ const git = (cwd: string, ...args: string[]) => sh(["git", "-c", "user.name=t", 
 
 /** `settings` is the TOML before [projects]; the project `proj` is always there. */
 const orqNew = (settings = "", extra: Record<string, string | undefined> = {}, request = "Add search") => {
-  writeFileSync(config, `home = "${home}"\n${settings}\n[projects]\nproj = "${checkout}"\n`)
+  writeFileSync(config, `${settings}\n[projects]\nproj = "${checkout}"\n`)
   const env = {
     ...process.env,
     ORQ_CONFIG: config,
-    ORQ_HOME: orqHome,
     ORQ_HC: join(dir, "hc"),
     FAKE_HC_DIR: dir,
     CLAUDE_CONFIG_DIR: join(dir, "claude"),
@@ -53,9 +52,14 @@ const orqNew = (settings = "", extra: Record<string, string | undefined> = {}, r
     HC_TERMINAL_ID: "t9", // orq runs inside a herdr-core terminal, as in a session started by hand
     ...extra,
   } as Record<string, string | undefined>
-  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_HOME_REPO"]) if (!(k in extra)) delete env[k]
+  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL"]) if (!(k in extra)) delete env[k]
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k]
-  const p = Bun.spawnSync([...ORQ, "new", "--project", "proj", "--playbook", "feature", request], { env, stdout: "pipe", stderr: "pipe" })
+  const p = Bun.spawnSync([...ORQ, "new", "--project", "proj", "--playbook", "feature", request], {
+    cwd: runDir,
+    env,
+    stdout: "pipe",
+    stderr: "pipe",
+  })
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
 }
 
@@ -86,11 +90,11 @@ beforeEach(() => {
   terminals.length = 0
   dir = mkdtempSync(join(tmpdir(), "orq-herdr-"))
   checkout = join(dir, "proj")
-  home = join(dir, "homerepo")
-  orqHome = join(dir, "orq")
+  runDir = join(dir, "run")
+  orqHome = join(runDir, ".orq")
   config = join(dir, "config.toml")
   agyHome = join(dir, "agyhome")
-  mkdirSync(home)
+  mkdirSync(runDir)
   mkdirSync(agyHome)
   const origin = join(dir, "origin.git")
   sh(["git", "init", "-q", "--bare", "-b", "main", origin], dir)
@@ -103,21 +107,21 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe("the task session of orq new", () => {
-  test("B4: the claude session runs from the home repo with the worktree added", () => {
+  test("B4: the claude session runs from the folder orq runs in with the worktree added", () => {
     spaceOpen("proj", "sp-proj")
     const r = orqNew(`model = "sonnet"\nadd_dirs = ["/srv/shared"]\n`)
     expect(r.code).toBe(0)
     const id = idOf(r.out)
     const worktree = join(orqHome, "worktrees", "proj", `${id}-add-search`)
     expect(hcRuns()).toEqual([
-      `|run --bg --outlive-parent --name orq-${id.toLowerCase()} --label herdr.space=sp-proj --cwd ${home} -- ` +
+      `|run --bg --outlive-parent --name orq-${id.toLowerCase()} --label herdr.space=sp-proj --cwd ${runDir} -- ` +
         `env ORQ_TASK=${id} ORQ_STATE=${stateOf(id)} claude --model sonnet --add-dir=${worktree} --add-dir=/srv/shared /orq:feature ${id}`,
     ])
-    expect(claudeConfig().projects[home].hasTrustDialogAccepted).toBe(true)
+    expect(claudeConfig().projects[runDir].hasTrustDialogAccepted).toBe(true)
     expect(claudeConfig().projects[worktree]).toBeUndefined()
   })
 
-  test("B5: with agy, the session runs agy and trusts the home repo for agy", () => {
+  test("B5: with agy, the session runs agy and trusts the folder orq runs in for agy", () => {
     mkdirSync(join(agyHome, ".gemini", "antigravity-cli"), { recursive: true })
     writeFileSync(agyFile(), JSON.stringify({ theme: "dark", trustedWorkspaces: ["/other"] }))
     spaceOpen("proj", "sp-proj")
@@ -126,17 +130,17 @@ describe("the task session of orq new", () => {
     const id = idOf(r.out)
     const worktree = join(orqHome, "worktrees", "proj", `${id}-add-search`)
     expect(hcRuns()).toEqual([
-      `|run --bg --outlive-parent --name orq-${id.toLowerCase()} --label herdr.space=sp-proj --cwd ${home} -- ` +
+      `|run --bg --outlive-parent --name orq-${id.toLowerCase()} --label herdr.space=sp-proj --cwd ${runDir} -- ` +
         `env ORQ_TASK=${id} ORQ_STATE=${stateOf(id)} agy --add-dir ${worktree} --add-dir /srv/shared -i /orq:feature ${id}`,
     ])
-    expect(JSON.parse(readFileSync(agyFile(), "utf8"))).toEqual({ theme: "dark", trustedWorkspaces: ["/other", home] })
+    expect(JSON.parse(readFileSync(agyFile(), "utf8"))).toEqual({ theme: "dark", trustedWorkspaces: ["/other", runDir] })
   })
 
-  test("agy settings are created when there are none, and the home repo is listed once", () => {
+  test("agy settings are created when there are none, and the folder orq runs in is listed once", () => {
     spaceOpen("proj", "sp-proj")
     orqNew(`agent = "agy"\n`)
     orqNew(`agent = "agy"\n`, {}, "Second")
-    expect(JSON.parse(readFileSync(agyFile(), "utf8"))).toEqual({ trustedWorkspaces: [home] })
+    expect(JSON.parse(readFileSync(agyFile(), "utf8"))).toEqual({ trustedWorkspaces: [runDir] })
   })
 
   test("agy settings that are not JSON are left as they are, with a warning, and the session starts", () => {
@@ -159,7 +163,7 @@ describe("the task session of orq new", () => {
     expect(readFileSync(stateOf(id), "utf8")).toContain("step: new\nstatus: TODO")
     expect(existsSync(join(orqHome, "worktrees", "proj", `${id}-add-search`))).toBe(true)
     expect(r.out + r.err).toContain("Herdr space proj is not open")
-    expect(r.out + r.err).toContain(`cd ${home} && env ORQ_TASK=${id} ORQ_STATE=${stateOf(id)} claude --model opus`)
+    expect(r.out + r.err).toContain(`cd ${runDir} && env ORQ_TASK=${id} ORQ_STATE=${stateOf(id)} claude --model opus`)
     expect(hcRuns()).toEqual([])
   })
 
@@ -247,14 +251,14 @@ describe("the task session of orq new", () => {
   })
 })
 
-describe("the trust of the home repo in Claude's config", () => {
+describe("the trust of the folder orq runs in in Claude's config", () => {
   test("keeps the rest of Claude's config", () => {
     mkdirSync(join(dir, "claude"))
     writeFileSync(claudeFile(), '{"numStartups":3,"projects":{"/a":{"hasTrustDialogAccepted":true,"x":1}}}')
     spaceOpen("proj", "sp-proj")
     orqNew()
     const c = claudeConfig()
-    expect(c.projects[home].hasTrustDialogAccepted).toBe(true)
+    expect(c.projects[runDir].hasTrustDialogAccepted).toBe(true)
     expect(c.numStartups).toBe(3)
     expect(c.projects["/a"]).toEqual({ hasTrustDialogAccepted: true, x: 1 })
   })
@@ -267,7 +271,7 @@ describe("the trust of the home repo in Claude's config", () => {
     } finally {
       process.umask(old)
     }
-    expect(claudeConfig().projects[home].hasTrustDialogAccepted).toBe(true)
+    expect(claudeConfig().projects[runDir].hasTrustDialogAccepted).toBe(true)
     expect(statSync(claudeFile()).mode & 0o777).toBe(0o600)
   })
 
@@ -299,6 +303,6 @@ describe("the trust of the home repo in Claude's config", () => {
     spaceOpen("proj", "sp-proj")
     orqNew()
     expect(lstatSync(claudeFile()).isSymbolicLink()).toBe(true)
-    expect(JSON.parse(readFileSync(target, "utf8")).projects[home].hasTrustDialogAccepted).toBe(true)
+    expect(JSON.parse(readFileSync(target, "utf8")).projects[runDir].hasTrustDialogAccepted).toBe(true)
   })
 })

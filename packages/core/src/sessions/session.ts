@@ -4,7 +4,7 @@ import { Harness, type SessionTask } from "./harness.ts"
 import { SessionHost } from "./host.ts"
 import { Sandbox } from "./sandbox.ts"
 
-/** Start the task's session in `cwd` (the home repo): trust it first (also for the hand command and a space
+/** Start the task's session in `cwd` (the folder orq runs in): trust it first (also for the hand command and a space
  * that is not open), then the host opens the harness's command inside the sandbox. */
 export const openSession = (task: SessionTask, cwd: string, space: string) =>
   Effect.gen(function* () {

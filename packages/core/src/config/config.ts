@@ -24,13 +24,10 @@ const settings = Config.all({
   model: Config.String("ORQ_MODEL").pipe(Config.withDefault("opus")),
   /** orq-server's Unix socket path or URL (the settings file's `server`); default <data>/orq.sock */
   server: Config.String("ORQ_SERVER").pipe(Config.option),
-  /** orq's root: tasks/T-NNNN/STATE and worktrees/<project>/T-NNNN-<slug> (ORQ_HOME, default ~/.orq) */
-  orqHome: Config.String("ORQ_HOME").pipe(
-    Config.withDefault(join(homedir(), ".orq")),
-    Config.map((p) => resolve(p)),
-  ),
-  /** the home repo the task session runs in (the settings file's `home`); used by the session */
-  homeRepo: Config.String("ORQ_HOME_REPO").pipe(Config.withDefault(join(homedir(), "Projects", "home"))),
+  /** the folder orq runs in: the task session starts here, and orq's root is `<cwd>/.orq` */
+  cwd: Config.succeed(process.cwd()),
+  /** orq's root: tasks/T-NNNN/STATE and worktrees/<project>/T-NNNN-<slug>, in the folder orq runs in */
+  orqRoot: Config.succeed(join(process.cwd(), ".orq")),
   /** the coding agent of the task session (the settings file's `agent`, only there); none: not set */
   agent: Config.Literals(["claude", "agy"], "ORQ_AGENT").pipe(Config.option),
   /** project name -> checkout path (the settings file's [projects]) */

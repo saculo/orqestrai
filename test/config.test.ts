@@ -10,7 +10,7 @@ import { settingsEnv } from "../packages/core/src/config/settings.ts"
 import { ORQ } from "./orq.ts"
 import { startServerOn } from "./server.ts"
 
-let dir: string, repo: string, config: string, server: Subprocess
+let dir: string, repo: string, folder: string, config: string, server: Subprocess
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -19,18 +19,17 @@ const sh = (cmd: string[], cwd: string) => {
 
 const orq = (args: string[], toml: string, extra: Record<string, string> = {}) => {
   writeFileSync(config, toml)
-  const env = { ...process.env, ORQ_CONFIG: config, ORQ_HC: "orq-test-no-hc", ORQ_HOME: join(dir, "orq"), ...extra } as Record<
-    string,
-    string | undefined
-  >
-  for (const k of ["ORQ_DATA", "ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_HOME_REPO"]) if (!(k in extra)) delete env[k]
-  const p = Bun.spawnSync([...ORQ, ...args], { cwd: repo, env, stdout: "pipe", stderr: "pipe" })
+  const env = { ...process.env, ORQ_CONFIG: config, ORQ_HC: "orq-test-no-hc", ...extra } as Record<string, string | undefined>
+  for (const k of ["ORQ_DATA", "ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL"]) if (!(k in extra)) delete env[k]
+  const p = Bun.spawnSync([...ORQ, ...args], { cwd: folder, env, stdout: "pipe", stderr: "pipe" })
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
 }
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "orq-config-"))
   repo = join(dir, "proj")
+  folder = join(dir, "folder")
+  mkdirSync(folder)
   config = join(dir, "config.toml")
   mkdirSync(repo)
   sh(["git", "init", "-q", "-b", "main"], repo)
@@ -46,10 +45,10 @@ describe("the settings file", () => {
   test("the session gets its sandbox, add_dirs and model from the settings file", () => {
     const r = orq(
       ["new", "--project", "proj", "--playbook", "feature", "x"],
-      `sandbox = "fence --"\nadd_dirs = ["/srv/home", "~/shared"]\nmodel = "sonnet"\nhome = "${dir}/homerepo"\n[projects]\nproj = "${repo}"\n`,
+      `sandbox = "fence --"\nadd_dirs = ["/srv/home", "~/shared"]\nmodel = "sonnet"\n[projects]\nproj = "${repo}"\n`,
     )
     expect(r.code).toBe(0)
-    expect(r.out).toContain(`cd ${dir}/homerepo && fence -- env ORQ_TASK=T-`)
+    expect(r.out).toContain(`cd ${folder} && fence -- env ORQ_TASK=T-`)
     expect(r.out).toMatch(/claude --model sonnet \S+ --add-dir=\/srv\/home --add-dir=\S+\/shared /)
     expect(r.out).toContain(`--add-dir=${homedir()}/shared`)
   })
@@ -67,19 +66,24 @@ describe("the settings file", () => {
       ...process.env,
       ORQ_HC: "orq-test-no-hc",
       ORQ_CONFIG: join(dir, "missing.toml"),
-      ORQ_HOME: join(dir, "orq"),
       ORQ_PROJECTS: `proj=${repo}`,
     }
-    for (const k of ["ORQ_MODEL", "ORQ_HOME_REPO", "ORQ_SANDBOX", "ORQ_ADD_DIRS"]) delete env[k]
+    for (const k of ["ORQ_MODEL", "ORQ_SANDBOX", "ORQ_ADD_DIRS"]) delete env[k]
     const p = Bun.spawnSync([...ORQ, "new", "--project", "proj", "--playbook", "feature", "x"], {
-      cwd: repo,
+      cwd: folder,
       env,
       stdout: "pipe",
       stderr: "pipe",
     })
     expect(p.exitCode).toBe(0)
-    expect(p.stdout.toString()).toContain(`cd ${join(homedir(), "Projects", "home")} && env ORQ_TASK=T-`)
+    expect(p.stdout.toString()).toContain(`cd ${folder} && env ORQ_TASK=T-`)
     expect(p.stdout.toString()).toContain("claude --model opus")
+  })
+
+  test("B5: a `home` key is an unknown key now: orq fails and names it", () => {
+    const r = orq(["ls"], `home = "/x"\n`)
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain("unknown key home")
   })
 
   test("rejects a key it does not know, so a typo is not silently ignored", () => {
