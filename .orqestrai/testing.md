@@ -26,8 +26,8 @@
   terminal (Herdr sets `HC_TERMINAL_ID`) never picks the host (ADR 0006). A test that needs a
   host sets a marker, `--host`, or `host` in the settings in the child's env
   (`test/session-host-choice.test.ts`).
-- **`orq new` / `orq resume` / `orq status`** need no orq-server (ADR 0005, 0006): give the test its own `ORQ_HOME`
-  (tasks, worktrees), `ORQ_CONFIG` with `[projects]`, `HOME`, a bare git origin and the fake hc
+- **`orq new` / `orq resume` / `orq status`** need no orq-server (ADR 0005, 0006): run it in a temp folder as the
+  current directory (`cwd`; tasks and worktrees go to its `.orq`), `ORQ_CONFIG` with `[projects]`, `HOME`, a bare git origin and the fake hc
   (`test/new.test.ts`, `.claude/skills/verify-cli`). Make a task with `orq new`, then edit its
   STATE as a playbook would.
 - **orq-server:** the old commands (`show`, `set-state`, `clean`…) have no state without it

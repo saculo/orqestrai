@@ -106,3 +106,5 @@ independent of the home repo.
 - The user's settings file has no `home` key (checked: none), so nothing breaks for them.
 
 ## Impl notes
+- W1.2: ADR 0005 is reworded where it named the home repo, `~/.orq` and `ORQ_HOME`, plus the T-0100 line; ADR 0006's SESSION path too. Because AC5 (and Q5: orq is transparent to the home repo) wins over "keeps its text".
+- W1.2: `~/.orqestrai` (orq-server's data dir) stays in README and plugin; it is not `~/.orq`.

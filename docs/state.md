@@ -1,6 +1,6 @@
 # STATE
 
-Every task has one STATE file: `~/.orq/tasks/T-NNNN/STATE` (`$ORQ_HOME/tasks/…`). It is the
+Every task has one STATE file: `./.orq/tasks/T-NNNN/STATE`, in the folder orq runs in. It is the
 contract between `orq` and the playbooks. `orq new` writes it once. The playbooks write every
 change after. `orq status` reads it.
 
@@ -11,7 +11,7 @@ playbook: feature
 step: new
 status: TODO
 note:
-worktree: /home/orq/.orq/worktrees/orqestrai/T-0019-add-dark-mode
+worktree: /work/.orq/worktrees/orqestrai/T-0019-add-dark-mode
 branch: orq/T-0019-add-dark-mode
 
 Add a dark mode ...
@@ -27,12 +27,12 @@ Add a dark mode ...
 - `playbook` and `step` are free text. `orq new` writes step `new` and status `TODO`.
 - `note` is one line (empty at first): what happened, or the question the task waits on.
 - The branch is `orq/T-NNNN-<slug>`. The worktree is
-  `~/.orq/worktrees/<project>/T-NNNN-<slug>`.
+  `./.orq/worktrees/<project>/T-NNNN-<slug>`.
 
 A file that does not follow this is unreadable: `orq status` shows the reason instead of the row.
 
 ## Task numbers
 
-The number is the highest folder in `~/.orq/tasks` plus one, and at least `T-0100`. `orq new`
+The number is the highest folder in `./.orq/tasks` plus one, and at least `T-0100`. `orq new`
 makes the folder with a plain `mkdir`. When the folder exists (another launch took the number),
 it takes the next number. The code is `packages/core/src/tasks/state.ts`.

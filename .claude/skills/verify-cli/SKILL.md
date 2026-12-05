@@ -1,6 +1,6 @@
 ---
 name: verify-cli
-description: How to drive the `orq` CLI for a check (`orq new`, `orq resume`, `orq status`, `orq status --html`) in full isolation, with a temp ORQ_HOME and a fake hc or rex. Use when writing e2e tests or checking the CLI by hand.
+description: How to drive the `orq` CLI for a check (`orq new`, `orq resume`, `orq status`, `orq status --html`) in full isolation, with a temp current directory and a fake hc or rex. Use when writing e2e tests or checking the CLI by hand.
 ---
 
 # Verify the orq CLI
@@ -10,20 +10,20 @@ CLI by hand where a test cannot (a live terminal).
 
 ## 1. Run orq
 
-- From source: `bun packages/cli/src/main.ts <args>` (the repo root is the cwd you run from).
+- From source: `bun packages/cli/src/main.ts <args>` (run it with the temp folder as the cwd; use the full path to `main.ts`).
   `test/orq.ts` exports `ORQ`, the argv prefix the tests use: from source, or the compiled
   binary named by `ORQ_BIN`. Import it in a test: `Bun.spawnSync([...ORQ, "status"], ...)`.
 - A compiled binary: set `ORQ_BIN=/path/to/orq`; `test/orq.ts` then runs that.
 
 ## 2. Isolate every run
 
-Never use the user's real `~/.orq`, settings, `HOME` or Claude config. Make one temp dir per
-check (keep the path short, a Unix socket path must stay under ~104 bytes) and point all of
+Never use the user's real `.orq` folder, settings, `HOME` or Claude config. Make one temp dir per
+check (keep the path short, a Unix socket path must stay under ~104 bytes) and run orq with it as the current directory (orq keeps `.orq/` there) and point all of
 these at it:
 
 ```bash
 T=$(mktemp -d /tmp/orq-v-XXXX)
-export ORQ_HOME=$T/home            # tasks/T-NNNN/STATE, worktrees/<project>/, status.html
+cd "$T"                           # .orq/tasks/T-NNNN/STATE, .orq/worktrees/<project>/, .orq/status.html
 export ORQ_CONFIG=$T/config.toml   # the user settings file
 export HOME=$T/userhome
 export CLAUDE_CONFIG_DIR=$T/claude
@@ -33,8 +33,7 @@ unset HC_TERMINAL_ID REX_BLOCK REX_SESSION   # your terminal's markers would pic
 mkdir -p "$HOME"
 ```
 
-Settings file keys: `home` (the home repo, the session's cwd; default `~/Projects/home`
-under the temp `HOME`), `agent`, `model`, `add_dirs`, and a `[projects]` table of
+Settings file keys: `agent`, `model`, `add_dirs`, and a `[projects]` table of
 project name to checkout path:
 
 ```toml
@@ -42,7 +41,7 @@ project name to checkout path:
 proj = "/tmp/orq-v-XXXX/proj"
 ```
 
-In a test, give `Bun.spawnSync` an `env` built from `process.env` plus these values. Remove
+In a test, give `Bun.spawnSync` a `cwd` (the temp folder) and an `env` built from `process.env` plus these values. Remove
 the temp dir in `afterEach`. `test/orq.ts` already sets `ORQ_CONFIG` (to `test/no-config.toml`)
 and `CLAUDE_CONFIG_DIR` (a fresh temp dir); override both per test.
 
@@ -57,7 +56,7 @@ git -C "$T/proj" push -q origin main
 ```
 
 Put the checkout path in `[projects]`. `orq new --project proj --playbook <b> "<request>"` then
-writes `$ORQ_HOME/tasks/T-0100/STATE` (numbers start at T-0100), makes a worktree under `$ORQ_HOME/worktrees/proj/`, and
+writes `$T/.orq/tasks/T-0100/STATE` (numbers start at T-0100), makes a worktree under `$T/.orq/worktrees/proj/`, and
 opens a session through hc. Check the result by reading STATE, listing the worktree, and
 reading the hc log. The state is plain files: read them.
 
@@ -83,7 +82,7 @@ chmod +x "$T/hc"
 ```
 
 - **The log** is `$FAKE_HC_DIR/log`, one line per call: `<HC_TERMINAL_ID>|<args>`. A session
-  start is a line `|run --bg --outlive-parent --name orq-t-0100 --label herdr.space=<label> --cwd <home repo> -- env ORQ_TASK=… ORQ_STATE=… claude … --add-dir=<worktree> …`.
+  start is a line `|run --bg --outlive-parent --name orq-t-0100 --label herdr.space=<label> --cwd $T -- env ORQ_TASK=… ORQ_STATE=… claude … --add-dir=<worktree> …`.
   If the file does not exist, hc was never called.
 - **Space "open":** a live terminal whose `where` starts with the project's directory name,
   and a `get-<address>.json` with the space label:
@@ -93,7 +92,7 @@ chmod +x "$T/hc"
   ```
 - **Space "not open":** leave `terminals.json` missing (empty list), or list only other spaces.
   `orq` then exits non-zero, keeps the task and prints the space to open and a
-  `cd <home repo> && …` command to start the session by hand.
+  `cd $T && …` command to start the session by hand.
 - **hc broken:** write a message to `ls-fail` or `get-fail`. **hc not installed:**
   `ORQ_HC=orq-test-no-hc`.
 
@@ -101,7 +100,7 @@ chmod +x "$T/hc"
 
 `orq new` picks rex with `--host rex`, a Rex terminal marker (`REX_BLOCK` or `REX_SESSION`
 set, and no `HC_TERMINAL_ID`), or `host = "rex"` in the settings file, in that order; `orq resume`
-uses the host the task recorded in `$ORQ_HOME/tasks/<id>/SESSION`. It prints the choice, e.g.
+uses the host the task recorded in `$T/.orq/tasks/<id>/SESSION`. It prints the choice, e.g.
 `host rex (Rex terminal), agent claude (default)`. `ORQ_REX` names the program. Write
 a script like the fake hc: it logs every call's args, answers `ls --json` from a file, and
 fails per subcommand.
@@ -123,8 +122,8 @@ chmod +x "$T/rex"
 ```
 
 - **The log** is `$FAKE_REX_DIR/log`, one line of args per call. A session start is
-  `window new -s <session> T-0100 --cwd <home repo> --focus=false -- <agent command>`. If the
-  Rex session is missing, `new <session> --cwd <home repo>` comes first.
+  `window new -s <session> T-0100 --cwd $T --focus=false -- <agent command>`. If the
+  Rex session is missing, `new <session> --cwd $T` comes first.
 - **Rex session "open":**
   `echo '{"sessions":[{"label":"proj","windows":[{"label":"T-0100"}]}]}' > "$T/ls.json"`.
   Without `ls.json`, the list is empty.
@@ -139,7 +138,7 @@ Put them in a file under `test/` named in domain words, like the behavior it cov
 example `test/status.test.ts`), never after the task id; the same for `describe` blocks. Test
 names carry the AC ids. Run them from the repo
 root with `bun test <file>`. Every test runs the real `orq` as a process and asserts what a
-user sees: stdout, stderr, exit code, files under `ORQ_HOME`, the fake hc's log.
+user sees: stdout, stderr, exit code, files under `$T/.orq`, the fake hc's log.
 
 Timeouts are not failures (`.orqestrai/testing.md`): on a loaded machine a test that runs
 several `orq` processes can pass bun's 5000 ms. Before calling a test red, run
@@ -153,7 +152,7 @@ Your test file is part of the quality gate: run `bunx biome ci <file>` before yo
 
 - **Table:** `orq status > out.txt` (stdout is not a terminal) prints a table. Assert on the
   text.
-- **HTML:** `orq status --html` writes `$ORQ_HOME/status.html`. Read the file.
+- **HTML:** `orq status --html` writes `$T/.orq/status.html`. Read the file.
 - **Live view:** in a terminal `orq status` redraws, and `q` quits. Run it under a pty and
   keep the transcript as evidence:
   ```bash
