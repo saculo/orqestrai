@@ -73,14 +73,16 @@ const create = Command.make(
       })
       yield* Console.log(`${id}  ${worktree}`) // before the session: a task is kept when its session cannot start
       yield* Console.log(choiceLine(choice))
-      const { homeRepo } = yield* OrqConfig
+      const { cwd } = yield* OrqConfig
       yield* Console.log(
-        yield* openSession({ id, playbook, state, worktree }, homeRepo, yield* projectSpace(checkout)).pipe(
+        yield* openSession({ id, playbook, state, worktree }, cwd, yield* projectSpace(checkout)).pipe(
           Effect.provide(sessionLayer(choice)),
         ),
       )
     }),
-).pipe(Command.withDescription("a task: its STATE, its worktree on a branch from the project's base, and its session in the home repo"))
+).pipe(
+  Command.withDescription("a task: its STATE, its worktree on a branch from the project's base, and its session in the folder orq runs in"),
+)
 
 const resume = Command.make("resume", { id, ...sessionFlags }, ({ id, host, agent }) => resumeTask(id, { host, agent })).pipe(
   Command.withDescription(
@@ -148,7 +150,7 @@ const ls = Command.make("ls", {}, () =>
 
 const statusCmd = Command.make(
   "status",
-  { html: Flag.Boolean("html").pipe(Flag.withDefault(false), Flag.withDescription("write ~/.orq/status.html and print its path")) },
+  { html: Flag.Boolean("html").pipe(Flag.withDefault(false), Flag.withDescription("write .orq/status.html and print its path")) },
   ({ html }) => status(html),
 ).pipe(Command.withDescription("the tasks: one row each, what waits on you first; live on a terminal (q quits)"))
 

@@ -1,4 +1,4 @@
-// The agy (Antigravity CLI) adapter of the Harness port: the `agy` session command, and the home repo in
+// The agy (Antigravity CLI) adapter of the Harness port: the `agy` session command, and the folder orq runs in,
 // agy's trustedWorkspaces. agy has no `--model` here: orq's `model` is a Claude name.
 import { Effect, Layer } from "effect"
 import { OrqConfig } from "../../../config/config.ts"
@@ -8,7 +8,7 @@ import { trust } from "./trust.ts"
 export const AgyHarness = Layer.effect(
   Harness,
   Effect.gen(function* () {
-    const { addDirs, homeRepo, userHome } = yield* OrqConfig
+    const { addDirs, cwd, userHome } = yield* OrqConfig
     return {
       command: ({ id, playbook, state, worktree }) => [
         "env",
@@ -19,8 +19,8 @@ export const AgyHarness = Layer.effect(
         "-i",
         `/orq:${playbook} ${id}`,
       ],
-      trust: trust(userHome, homeRepo),
-      untrust: () => Effect.void, // the home repo stays trusted; nothing is added per task
+      trust: trust(userHome, cwd),
+      untrust: () => Effect.void, // the folder stays trusted; nothing is added per task
     }
   }),
 )

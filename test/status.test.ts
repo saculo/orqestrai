@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { ORQ } from "./orq.ts"
 
-let dir: string, orqHome: string, config: string
+let dir: string, folder: string, orqHome: string, config: string
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -14,9 +14,9 @@ const sh = (cmd: string[], cwd: string) => {
 }
 const git = (cwd: string, ...args: string[]) => sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd)
 
-const env = () => ({ ...process.env, ORQ_CONFIG: config, ORQ_HOME: orqHome, ORQ_HC: "orq-test-no-hc" })
+const env = () => ({ ...process.env, ORQ_CONFIG: config, ORQ_HC: "orq-test-no-hc" })
 const orq = (...args: string[]) => {
-  const p = Bun.spawnSync([...ORQ, ...args], { env: env(), stdout: "pipe", stderr: "pipe" })
+  const p = Bun.spawnSync([...ORQ, ...args], { cwd: folder, env: env(), stdout: "pipe", stderr: "pipe" })
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
 }
 
@@ -56,7 +56,9 @@ const order = (out: string) => out.match(/T-\d{4}/g) ?? []
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "orq-status-"))
-  orqHome = join(dir, "orq")
+  folder = join(dir, "folder")
+  mkdirSync(folder)
+  orqHome = join(folder, ".orq")
   config = join(dir, "config.toml")
   aProject("p")
 })
@@ -96,6 +98,16 @@ describe("orq status", () => {
     expect(r.code).toBe(0)
     expect(order(r.out)).toEqual(["T-0100", "T-0101"])
     expect(r.out).toMatch(/T-0101.*status "nonsense"/)
+  })
+
+  test("B3: run in another folder, it lists no task", () => {
+    aTask("one")
+    const other = join(dir, "other")
+    mkdirSync(other)
+    const p = Bun.spawnSync([...ORQ, "status"], { cwd: other, env: env(), stdout: "pipe", stderr: "pipe" })
+    expect(p.exitCode).toBe(0)
+    expect(order(p.stdout.toString())).toEqual([])
+    expect(p.stdout.toString()).toContain("no tasks")
   })
 
   test("with no tasks it says so", () => {

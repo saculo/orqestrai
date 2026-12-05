@@ -18,12 +18,13 @@ const git = (cwd: string, ...a: string[]) => {
 
 let T: string
 let env: Record<string, string>
-const run = (...args: string[]) => Bun.spawnSync([...ORQ, ...args], { env, cwd: T, stdout: "pipe", stderr: "pipe" })
+const run = (...args: string[]) => Bun.spawnSync([...ORQ, ...args], { env, cwd: join(T, "run"), stdout: "pipe", stderr: "pipe" })
 const out = (r: ReturnType<typeof run>) => r.stdout.toString()
 
 beforeEach(() => {
   T = mkdtempSync("/tmp/orq-v-")
   mkdirSync(join(T, "userhome"))
+  mkdirSync(join(T, "run")) // the folder orq runs in
   git(T, "init", "-q", "--bare", "-b", "main", "origin.git")
   Bun.spawnSync(["git", "init", "-q", "-b", "main", join(T, "proj")])
   git(join(T, "proj"), "commit", "-q", "--allow-empty", "-m", "init")
@@ -35,7 +36,6 @@ beforeEach(() => {
   writeFileSync(join(T, "get-t1.json"), '{"labels":{"herdr.space":"sp-proj"}}')
   env = {
     ...(process.env as Record<string, string>),
-    ORQ_HOME: join(T, "home"),
     ORQ_CONFIG: join(T, "config.toml"),
     HOME: join(T, "userhome"),
     CLAUDE_CONFIG_DIR: join(T, "claude"),
@@ -50,9 +50,9 @@ const expectOrder = (text: string, names: string[]) => {
   expect(at[0]).toBeGreaterThan(-1)
   expect(at).toEqual([...at].sort((x, y) => x - y))
 }
-const stateOf = (id: string) => readFileSync(join(T, "home", "tasks", id, "STATE"), "utf8")
+const stateOf = (id: string) => readFileSync(join(T, "run", ".orq", "tasks", id, "STATE"), "utf8")
 const setStatus = (id: string, status: string, note = "") => {
-  const p = join(T, "home", "tasks", id, "STATE")
+  const p = join(T, "run", ".orq", "tasks", id, "STATE")
   const s = readFileSync(p, "utf8")
     .replace(/^status: .*$/m, `status: ${status}`)
     .replace(/^note:.*$/m, `note: ${note}`)
@@ -71,10 +71,10 @@ describe("launching a task and seeing it in orq status", () => {
     const r = run("new", "--project", "proj", "--playbook", "feature", "Add X")
     expect(r.exitCode, r.stderr.toString()).toBe(0)
     expect(out(r)).toContain("T-")
-    const id = readdirSync(join(T, "home", "tasks"))[0] ?? ""
+    const id = readdirSync(join(T, "run", ".orq", "tasks"))[0] ?? ""
     expect(out(r)).toContain(id)
     const state = stateOf(id)
-    const wt = join(T, "home", "worktrees", "proj", `${id}-add-x`)
+    const wt = join(T, "run", ".orq", "worktrees", "proj", `${id}-add-x`)
     const lines = state.split("\n")
     expect(lines.slice(0, 9)).toEqual([
       "project: proj",
@@ -92,25 +92,25 @@ describe("launching a task and seeing it in orq status", () => {
     expect(git(wt, "rev-parse", "HEAD")).toBe(late)
     const log = readFileSync(join(T, "log"), "utf8")
     const runLine = log.split("\n").find((l) => l.includes("|run ")) ?? ""
-    const homeRepo = join(T, "userhome", "Projects", "home")
-    expect(runLine).toContain(`--cwd ${homeRepo} --`)
+    const runDir = join(T, "run")
+    expect(runLine).toContain(`--cwd ${runDir} --`)
     expect(runLine).toContain(`--add-dir=${wt}`)
     expect(runLine).toContain(`/orq:feature ${id}`)
     expect(runLine).toContain("claude --model")
     expect(runLine).toContain(`ORQ_TASK=${id}`)
-    expect(runLine).toContain(`ORQ_STATE=${join(T, "home", "tasks", id, "STATE")}`)
+    expect(runLine).toContain(`ORQ_STATE=${join(T, "run", ".orq", "tasks", id, "STATE")}`)
     const trusted = readFileSync(join(T, "claude", ".claude.json"), "utf8")
-    expect(JSON.parse(trusted).projects[homeRepo].hasTrustDialogAccepted).toBe(true)
+    expect(JSON.parse(trusted).projects[runDir].hasTrustDialogAccepted).toBe(true)
   })
 
   test("AC9 AC11: orq status orders BLOCKED, WAITING FOR ME, rest; html has the same rows", () => {
     for (const q of ["One", "Two", "Three"]) expect(run("new", "--project", "proj", "--playbook", "feature", q).exitCode).toBe(0)
-    const [waiting = "", todo = "", blocked = ""] = readdirSync(join(T, "home", "tasks")).sort()
+    const [waiting = "", todo = "", blocked = ""] = readdirSync(join(T, "run", ".orq", "tasks")).sort()
     setStatus(waiting, "WAITING FOR ME", "need answer")
     setStatus(todo, "TODO")
     setStatus(blocked, "BLOCKED", "stuck")
     // an unreadable STATE
-    mkdirSync(join(T, "home", "tasks", "T-9999"))
+    mkdirSync(join(T, "run", ".orq", "tasks", "T-9999"))
     const r = run("status")
     const text = out(r)
     expect(r.exitCode).toBe(0)
@@ -119,7 +119,7 @@ describe("launching a task and seeing it in orq status", () => {
     expect(text).toContain("need answer")
     const h = run("status", "--html")
     expect(h.exitCode, h.stderr.toString()).toBe(0)
-    const file = join(T, "home", "status.html")
+    const file = join(T, "run", ".orq", "status.html")
     expect(out(h)).toContain(file)
     const html = readFileSync(file, "utf8")
     expectOrder(html, [blocked, waiting, todo])

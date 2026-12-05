@@ -24,7 +24,7 @@ export class Harness extends Context.Service<
   {
     /** The argv that starts the task's session in the harness, without any sandbox words. */
     readonly command: (task: SessionTask) => ReadonlyArray<string>
-    /** Makes the harness skip its "trust this folder?" dialog for the home repo, where the session runs. */
+    /** Makes the harness skip its "trust this folder?" dialog for the folder the session runs in. */
     readonly trust: Effect.Effect<void>
     /** Undoes the trust of a worktree (the old `orq clean`; removed with it). */
     readonly untrust: (worktree: string) => Effect.Effect<void>
