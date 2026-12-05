@@ -52,7 +52,7 @@ const orqEnv = (extra: Record<string, string> = {}) => {
     CLAUDE_CONFIG_DIR: join(dir, "claude"),
     ...extra,
   } as Record<string, string | undefined>
-  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_AGENT", "ORQ_HOME_REPO", "ORQ_SESSION_HOST"]) delete env[k]
+  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_HOME_REPO"]) delete env[k]
   return env as Record<string, string>
 }
 

@@ -1,0 +1,6 @@
+T-0100  /tmp/orq-v-no74El/home/worktrees/p/T-0100-x
+host herdr (--host), agent agy (--agent)
+started orq-t-0100 in herdr-core (hc attach orq-t-0100)
+|ls --json
+|get t1 --json
+|run --bg --outlive-parent --name orq-t-0100 --label herdr.space=sp --cwd /tmp/orq-v-no74El/userhome/Projects/home -- env ORQ_TASK=T-0100 ORQ_STATE=/tmp/orq-v-no74El/home/tasks/T-0100/STATE agy --add-dir /tmp/orq-v-no74El/home/worktrees/p/T-0100-x -i /orq:feature T-0100

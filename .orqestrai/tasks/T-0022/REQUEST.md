@@ -1,0 +1,6 @@
+---
+id: T-0022
+created: 2026-12-04T12:56:15.410Z
+---
+
+orq new picks the session host and the agent from where it runs, so one VPS serves the Mac (Rex), the laptop (Herdr) and the iPhone (Rex), with Claude Code or agy. Order for each: flag (--host herdr|rex, --agent claude|agy), then detected from the environment, then the config file (host, agent), then the default (herdr, claude). Detection: Herdr terminal = HC_TERMINAL_ID set; Rex terminal = REX_BLOCK or REX_SERVER set (Rex docs: automate/agent-skill); Claude Code = CLAUDECODE set; agy = check which env var agy sets (look at it live, docs/spikes from T-0005 may say). When both or neither are set, fall back to the config. orq new prints which host and agent it chose and why (one line). Same for orq resume. The VPS has both Herdr and the Rex server installed; neither is fixed in the config. Docs: README 'One VPS, many devices' section: Mac via the Rex app (Add Remote Host ssh://), laptop via Herdr, iPhone via the Rex iOS app (check how it connects: Tailscale listener rex server start --tailscale or SSH; write down what the docs say). Also document [projects] and agent in the README Configure section (missing since T-0017). A task stays in the host it started in; orq status shows all. Context: decided 2026-12-04 in the home session.

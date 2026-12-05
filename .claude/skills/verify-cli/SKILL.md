@@ -1,6 +1,6 @@
 ---
 name: verify-cli
-description: How to drive the `orq` CLI for a check (`orq new`, `orq status`, `orq status --html`) in full isolation, with a temp ORQ_HOME and a fake hc or rex. Use when writing e2e tests or checking the CLI by hand.
+description: How to drive the `orq` CLI for a check (`orq new`, `orq resume`, `orq status`, `orq status --html`) in full isolation, with a temp ORQ_HOME and a fake hc or rex. Use when writing e2e tests or checking the CLI by hand.
 ---
 
 # Verify the orq CLI
@@ -29,6 +29,7 @@ export HOME=$T/userhome
 export CLAUDE_CONFIG_DIR=$T/claude
 export ORQ_HC=$T/hc                # the fake hc (section 4)
 export FAKE_HC_DIR=$T
+unset HC_TERMINAL_ID REX_BLOCK REX_SESSION   # your terminal's markers would pick the host
 mkdir -p "$HOME"
 ```
 
@@ -98,7 +99,10 @@ chmod +x "$T/hc"
 
 ## 4b. The fake rex
 
-With `host = "rex"` in the settings file, `orq` calls `rex`. `ORQ_REX` names the program. Write
+`orq new` picks rex with `--host rex`, a Rex terminal marker (`REX_BLOCK` or `REX_SESSION`
+set, and no `HC_TERMINAL_ID`), or `host = "rex"` in the settings file, in that order; `orq resume`
+uses the host the task recorded in `$ORQ_HOME/tasks/<id>/SESSION`. It prints the choice, e.g.
+`host rex (Rex terminal), agent claude (default)`. `ORQ_REX` names the program. Write
 a script like the fake hc: it logs every call's args, answers `ls --json` from a file, and
 fails per subcommand.
 

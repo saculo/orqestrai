@@ -10,6 +10,7 @@ import { ClaudeCodeHarness } from "@orqestrai/core/sessions/adapters/claude-code
 import { HcSessionHost } from "@orqestrai/core/sessions/adapters/hc/hc.ts"
 import { RexSessionHost } from "@orqestrai/core/sessions/adapters/rex/rex.ts"
 import { PrefixSandbox } from "@orqestrai/core/sessions/adapters/sandbox-prefix/sandbox.ts"
+import { choiceLine } from "@orqestrai/core/sessions/choice.ts"
 import { closeSession, openSession } from "@orqestrai/core/sessions/session.ts"
 import { headline, OrqError, STATUSES, STEPS, stamp, TaskType, TEMPLATES } from "@orqestrai/core/tasks/domain.ts"
 import { TaskStore } from "@orqestrai/core/tasks/store.ts"
@@ -21,6 +22,8 @@ import { baseBranch, projectSpace, topLevel } from "./git.ts"
 import { install } from "./init.ts"
 import { newTask } from "./new.ts"
 import { syncMerged } from "./pr.ts"
+import { resumeTask } from "./resume.ts"
+import { choose, sessionFlags, sessionLayer } from "./session-choice.ts"
 import { status } from "./status.ts"
 import { templates } from "./templates.ts"
 import { trigger } from "./trigger.ts"
@@ -58,28 +61,32 @@ const create = Command.make(
   {
     project: Flag.String("project").pipe(Flag.withDescription("a project of [projects] in the settings file")),
     playbook: Flag.String("playbook").pipe(Flag.withSchema(TaskType), Flag.withDescription("the playbook the task runs, e.g. feature")),
+    ...sessionFlags,
     request: Argument.String("request").pipe(Argument.withDescription("what the task is to do")),
   },
-  ({ project, playbook, request }) =>
+  ({ project, playbook, request, host, agent }) =>
     Effect.gen(function* () {
-      const { id, worktree, checkout, state } = yield* newTask(project, playbook, request)
+      const choice = yield* choose({ host, agent }, undefined) // a new task has no record yet
+      const { id, worktree, checkout, state } = yield* newTask(project, playbook, request, {
+        host: choice.host.value,
+        agent: choice.agent.value,
+      })
       yield* Console.log(`${id}  ${worktree}`) // before the session: a task is kept when its session cannot start
+      yield* Console.log(choiceLine(choice))
       const { homeRepo } = yield* OrqConfig
-      yield* Console.log(yield* openSession({ id, playbook, state, worktree }, homeRepo, yield* projectSpace(checkout)))
+      yield* Console.log(
+        yield* openSession({ id, playbook, state, worktree }, homeRepo, yield* projectSpace(checkout)).pipe(
+          Effect.provide(sessionLayer(choice)),
+        ),
+      )
     }),
 ).pipe(Command.withDescription("a task: its STATE, its worktree on a branch from the project's base, and its session in the home repo"))
 
-const resume = Command.make("resume", { id }, ({ id }) =>
-  Effect.gen(function* () {
-    const task = yield* (yield* TaskStore).get(id)
-    if (task.worktree === null) return yield* new OrqError({ message: `${id} was never started` })
-    if (!existsSync(task.worktree)) return yield* new OrqError({ message: `worktree ${task.worktree} is gone` })
-    const { homeRepo, orqHome } = yield* OrqConfig
-    const state = join(orqHome, "tasks", id, "STATE")
-    const session = { id, playbook: task.type ?? "task", state, worktree: task.worktree }
-    yield* Console.log(yield* openSession(session, homeRepo, yield* projectSpace(task.repo)))
-  }),
-).pipe(Command.withDescription("start the task's session again if it is not running; it goes on from the recorded step"), withState)
+const resume = Command.make("resume", { id, ...sessionFlags }, ({ id, host, agent }) => resumeTask(id, { host, agent })).pipe(
+  Command.withDescription(
+    "start the task's session again if it is not running, in the host and with the agent the task recorded (--host, --agent change them); no orq-server",
+  ),
+)
 
 const setState = Command.make(
   "set-state",
@@ -174,7 +181,7 @@ const orq = Command.make("orq").pipe(
 const HarnessLayer = Layer.unwrap(
   Effect.gen(function* () {
     const { agent } = yield* OrqConfig
-    return agent === "agy" ? AgyHarness : ClaudeCodeHarness
+    return Option.getOrElse(agent, () => "claude") === "agy" ? AgyHarness : ClaudeCodeHarness
   }),
 )
 
@@ -182,7 +189,7 @@ const HarnessLayer = Layer.unwrap(
 const HostLayer = Layer.unwrap(
   Effect.gen(function* () {
     const { sessionHost } = yield* OrqConfig
-    return sessionHost === "rex" ? RexSessionHost : HcSessionHost
+    return Option.getOrElse(sessionHost, () => "herdr") === "rex" ? RexSessionHost : HcSessionHost
   }),
 )
 

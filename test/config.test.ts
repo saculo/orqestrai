@@ -131,3 +131,71 @@ describe("settingsEnv", () => {
     expect(() => settingsEnv({ github: { label: "orq" } })).toThrow("unknown key github.label")
   })
 })
+
+const READ_CONFIG = `
+  import { Effect, Option } from "effect"
+  import { OrqConfig } from "./src/config/config.ts"
+  import { loadSettings } from "./src/config/settings.ts"
+  const bad = loadSettings()
+  if (bad) { console.log(JSON.stringify({ bad })); process.exit(0) }
+  const c = await Effect.runPromise(Effect.provide(OrqConfig.use((c) => Effect.succeed(c)), OrqConfig.layer))
+  console.log(JSON.stringify({ host: Option.getOrNull(c.sessionHost), agent: Option.getOrNull(c.agent), inHerdr: c.inHerdr, inRex: c.inRex }))`
+
+/** Loads `toml` as the settings file with `env` set by hand, in a process of the core package, and reads config. */
+const configWith = (toml: string | null, env: Record<string, string> = {}) => {
+  if (toml === null) rmSync(config, { force: true })
+  else writeFileSync(config, toml)
+  const clean: Record<string, string | undefined> = { ...process.env }
+  for (const k of ["ORQ_SESSION_HOST", "ORQ_AGENT", "HC_TERMINAL_ID", "REX_BLOCK", "REX_SESSION"]) delete clean[k]
+  const p = Bun.spawnSync([process.execPath, "-e", READ_CONFIG], {
+    cwd: join(import.meta.dir, "..", "packages", "core"),
+    env: { ...clean, ORQ_CONFIG: config, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  if (p.exitCode !== 0) throw new Error(p.stderr.toString())
+  return JSON.parse(p.stdout.toString()) as { bad?: string; host: string | null; agent: string | null; inHerdr: boolean; inRex: boolean }
+}
+
+describe("host and agent in config", () => {
+  test("the settings file's host and agent reach config", () => {
+    const c = configWith(`host = "rex"\nagent = "agy"\n`)
+    expect([c.host, c.agent]).toEqual(["rex", "agy"])
+  })
+
+  test("ORQ_SESSION_HOST and ORQ_AGENT set by hand do not override the file", () => {
+    const c = configWith(`host = "herdr"\nagent = "claude"\n`, { ORQ_SESSION_HOST: "rex", ORQ_AGENT: "agy" })
+    expect([c.host, c.agent]).toEqual(["herdr", "claude"])
+  })
+
+  test("without host and agent in the file, the variables set by hand do not reach config", () => {
+    const c = configWith("", { ORQ_SESSION_HOST: "rex", ORQ_AGENT: "agy" })
+    expect([c.host, c.agent]).toEqual([null, null])
+  })
+
+  test("without a settings file, the variables set by hand do not reach config", () => {
+    const c = configWith(null, { ORQ_SESSION_HOST: "rex", ORQ_AGENT: "agy" })
+    expect([c.host, c.agent]).toEqual([null, null])
+  })
+
+  test("a bad host in the file is still an error", () => {
+    expect(configWith(`host = "tmux"\n`).bad).toContain("host must be one of herdr, rex")
+  })
+})
+
+describe("terminal markers in config", () => {
+  test("HC_TERMINAL_ID marks a Herdr terminal", () => {
+    const c = configWith("", { HC_TERMINAL_ID: "t1" })
+    expect([c.inHerdr, c.inRex]).toEqual([true, false])
+  })
+
+  test("REX_BLOCK or REX_SESSION marks a Rex terminal", () => {
+    expect(configWith("", { REX_BLOCK: "b1" }).inRex).toBe(true)
+    expect(configWith("", { REX_SESSION: "s1" }).inRex).toBe(true)
+  })
+
+  test("empty markers and no markers mean no terminal", () => {
+    const c = configWith("", { HC_TERMINAL_ID: "", REX_BLOCK: "" })
+    expect([c.inHerdr, c.inRex]).toEqual([false, false])
+  })
+})

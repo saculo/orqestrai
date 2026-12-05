@@ -68,3 +68,22 @@ export const nextTaskId = (names: ReadonlyArray<string>, skip = 0): string => {
   const numbers = names.flatMap((n) => (/^T-(\d+)$/.test(n) ? [Number(n.slice(2))] : []))
   return taskId(Math.max(FIRST - 1, ...numbers) + 1 + skip)
 }
+
+/** What `orq new` chose for a task's session; `orq resume` reopens it there. */
+export type SessionRecord = { readonly host: "herdr" | "rex"; readonly agent: "claude" | "agy" }
+
+/** The text of a SESSION file (not STATE: the playbooks own STATE). */
+export const formatSession = (r: SessionRecord): string => `host: ${r.host}\nagent: ${r.agent}\n`
+
+/** The record of a SESSION text; unreadable or incomplete: none. */
+export const parseSession = (text: string): SessionRecord | undefined => {
+  const fields = new Map<string, string>()
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    const colon = line.indexOf(":")
+    if (colon > 0) fields.set(line.slice(0, colon).trim(), line.slice(colon + 1).trim())
+  }
+  const host = fields.get("host")
+  const agent = fields.get("agent")
+  if ((host !== "herdr" && host !== "rex") || (agent !== "claude" && agent !== "agy")) return undefined
+  return { host, agent }
+}

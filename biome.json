@@ -96,6 +96,7 @@
       "includes": [
         "**/adapters/**",
         "packages/cli/src/cli.ts",
+        "packages/cli/src/session-choice.ts",
         "packages/cli/src/guard/main.ts",
         "packages/server/src/server.ts",
         "packages/server/src/main.ts"

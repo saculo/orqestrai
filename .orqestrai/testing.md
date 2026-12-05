@@ -21,7 +21,12 @@
   touches the real `~/.claude.json`; `test/herdr.test.ts` gives each test its own
   `CLAUDE_CONFIG_DIR` and asserts the trust entries there.
 - **orq's settings:** `test/orq.ts` sets `ORQ_CONFIG` to `test/no-config.toml`.
-- **`orq new` / `orq status`** need no orq-server (ADR 0005): give the test its own `ORQ_HOME`
+- **Session host and agent:** `test/orq.ts` removes `HC_TERMINAL_ID`, `REX_BLOCK`,
+  `REX_SESSION`, `ORQ_SESSION_HOST`, `ORQ_AGENT` from the test process, so the runner's own
+  terminal (Herdr sets `HC_TERMINAL_ID`) never picks the host (ADR 0006). A test that needs a
+  host sets a marker, `--host`, or `host` in the settings in the child's env
+  (`test/session-host-choice.test.ts`).
+- **`orq new` / `orq resume` / `orq status`** need no orq-server (ADR 0005, 0006): give the test its own `ORQ_HOME`
   (tasks, worktrees), `ORQ_CONFIG` with `[projects]`, `HOME`, a bare git origin and the fake hc
   (`test/new.test.ts`, `.claude/skills/verify-cli`). Make a task with `orq new`, then edit its
   STATE as a playbook would.

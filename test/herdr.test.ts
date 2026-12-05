@@ -53,7 +53,7 @@ const orqNew = (settings = "", extra: Record<string, string | undefined> = {}, r
     HC_TERMINAL_ID: "t9", // orq runs inside a herdr-core terminal, as in a session started by hand
     ...extra,
   } as Record<string, string | undefined>
-  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_AGENT", "ORQ_HOME_REPO"]) if (!(k in extra)) delete env[k]
+  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_HOME_REPO"]) if (!(k in extra)) delete env[k]
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k]
   const p = Bun.spawnSync([...ORQ, "new", "--project", "proj", "--playbook", "feature", request], { env, stdout: "pipe", stderr: "pipe" })
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }

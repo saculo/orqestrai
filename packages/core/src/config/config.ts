@@ -14,8 +14,8 @@ const settings = Config.all({
   hc: Config.String("ORQ_HC").pipe(Config.withDefault("hc")),
   /** the `rex` binary, the second session host (the settings file's `rex`) */
   rex: Config.String("ORQ_REX").pipe(Config.withDefault("rex")),
-  /** which program keeps the task sessions (the settings file's `host`) */
-  sessionHost: Config.Literals(["herdr", "rex"], "ORQ_SESSION_HOST").pipe(Config.withDefault("herdr" as const)),
+  /** which program keeps the task sessions (the settings file's `host`, only there); none: not set */
+  sessionHost: Config.Literals(["herdr", "rex"], "ORQ_SESSION_HOST").pipe(Config.option),
   /** command the task session runs inside, e.g. "fence --" for the Fence sandbox; empty: none */
   sandbox: Config.String("ORQ_SANDBOX").pipe(Config.withDefault("")),
   /** directories every task session also gets, with --add-dir, separated by ":" (e.g. a home repo's shared skills) */
@@ -31,8 +31,8 @@ const settings = Config.all({
   ),
   /** the home repo the task session runs in (the settings file's `home`); used by the session */
   homeRepo: Config.String("ORQ_HOME_REPO").pipe(Config.withDefault(join(homedir(), "Projects", "home"))),
-  /** the coding agent of the task session (the settings file's `agent`) */
-  agent: Config.Literals(["claude", "agy"], "ORQ_AGENT").pipe(Config.withDefault("claude" as const)),
+  /** the coding agent of the task session (the settings file's `agent`, only there); none: not set */
+  agent: Config.Literals(["claude", "agy"], "ORQ_AGENT").pipe(Config.option),
   /** project name -> checkout path (the settings file's [projects]) */
   projects: Config.String("ORQ_PROJECTS").pipe(
     Config.withDefault(""),
@@ -55,6 +55,16 @@ const settings = Config.all({
   claudeConfigDir: Config.String("CLAUDE_CONFIG_DIR").pipe(Config.withDefault("")),
   /** the bearer token of orq-server's trigger endpoint; empty: the endpoint cannot be served */
   triggerToken: Config.String("ORQ_TRIGGER_TOKEN").pipe(Config.withDefault("")),
+  /** orq runs in a Herdr terminal */
+  inHerdr: Config.String("HC_TERMINAL_ID").pipe(
+    Config.withDefault(""),
+    Config.map((v) => v !== ""),
+  ),
+  /** orq runs in a Rex terminal */
+  inRex: Config.all([
+    Config.String("REX_BLOCK").pipe(Config.withDefault("")),
+    Config.String("REX_SESSION").pipe(Config.withDefault("")),
+  ]).pipe(Config.map(([block, session]) => block !== "" || session !== "")),
 }).pipe(Config.map(({ server, ...rest }) => ({ ...rest, server: server._tag === "Some" ? server.value : join(rest.home, "orq.sock") })))
 
 export class OrqConfig extends Context.Service<OrqConfig, Config.Success<typeof settings>>()("orq/Config") {
