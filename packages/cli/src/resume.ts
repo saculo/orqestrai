@@ -15,8 +15,8 @@ const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : 
 /** Opens the session of task `id`. A flag that changed the host or the agent is written to SESSION: it becomes the task's record. */
 export const resumeTask = (id: string, flag: { host: Option.Option<SessionHost>; agent: Option.Option<SessionAgent> }) =>
   Effect.gen(function* () {
-    const { homeRepo, orqHome, projects } = yield* OrqConfig
-    const folder = join(orqHome, "tasks", id)
+    const { cwd, orqRoot, projects } = yield* OrqConfig
+    const folder = join(orqRoot, "tasks", id)
     const stateText = read(join(folder, "STATE"))
     if (stateText === undefined) return yield* new OrqError({ message: `no task ${id}: ${folder} does not exist` })
     const parsed = parseState(stateText)
@@ -38,5 +38,5 @@ export const resumeTask = (id: string, flag: { host: Option.Option<SessionHost>;
     }
     yield* Console.log(choiceLine(choice))
     const session = { id, playbook: state.playbook, state: join(folder, "STATE"), worktree: state.worktree }
-    yield* Console.log(yield* openSession(session, homeRepo, yield* projectSpace(checkout)).pipe(Effect.provide(sessionLayer(choice))))
+    yield* Console.log(yield* openSession(session, cwd, yield* projectSpace(checkout)).pipe(Effect.provide(sessionLayer(choice))))
   })

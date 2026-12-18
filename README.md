@@ -55,8 +55,7 @@ repos = { "me/my-app" = "~/Projects/my-app" } # repo → its checkout
 
 Other keys: `model` (the task session's, default `opus`), `data` (worktrees, archive and
 state, default `~/.orqestrai`), `hc` (the herdr-core command, default `hc`), `rex` (the rex
-command, default `rex`) and `home` (the home repo the task sessions run in, default
-`~/Projects/home`). `ORQ_CONFIG` names
+command, default `rex`). `ORQ_CONFIG` names
 another file. Secrets never go in this file. An
 environment variable `ORQ_<KEY>` (e.g. `ORQ_SERVER`) overrides a key, except `host` and
 `agent`, which no environment variable sets. A key orq does not know is an error.
@@ -124,8 +123,7 @@ terminal, with `--host rex`, or with `host = "rex"` as the fallback.
    Add the Claude plugin as in Install.
 2. Optional, in `~/.config/orqestrai/config.toml`: `host = "rex"` (only needed to make Rex
    the host outside a Rex terminal), `rex` (the rex
-   command, default `rex`) and `home` (the home repo the sessions run in, default
-   `~/Projects/home`, on macOS `/Users/<you>/Projects/home`).
+   command, default `rex`).
 3. In the project's `.orqestrai/config.toml`, `session = "meal-prep"` names the Rex session.
    Without it, orq uses `herdr_session`, then the repository's folder name.
 4. Run orq from a Claude session inside a Rex terminal, and `orq new` opens the task there. On macOS the Rex app runs the
@@ -171,8 +169,12 @@ The sessions run the rest themselves: `orq set-state` (step, status, the questio
 on, the playbook) and `orq create-artifact` (a task file from its template). You answer a
 waiting session by typing in it. A task's PR is found by its branch.
 
+orq keeps its files in `.orq/` in the folder it runs in: `tasks/T-NNNN/`, `worktrees/` and
+`status.html`. The task session starts in that folder too. Run orq from another folder and
+it sees only that folder's `.orq`.
+
 Start a task session again with `orq resume`. It serves only tasks made by `orq new` (the
-ones in `~/.orq/tasks`) and needs no orq-server. It sets `ORQ_TASK`, and the guard hooks are
+ones in `./.orq/tasks`) and needs no orq-server. It sets `ORQ_TASK`, and the guard hooks are
 active only when it is set. On a Herdr host, each session runs in a herdr-core terminal
 named after the task (`orq-t-0001`), which stays alive when nobody watches: `hc attach orq-t-0001` in a terminal,
 or the Herdr app (desktop or phone, over SSH), shows it and lets you type. Without `hc`,

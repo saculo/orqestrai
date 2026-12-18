@@ -15,7 +15,7 @@ and harness were one per machine (settings file, or `ORQ_SESSION_HOST` / `ORQ_AG
   agent: `--agent`, else the `agent` setting, else claude; it is never detected. The order
   lives in one pure function (`packages/core/src/sessions/choice.ts`); new and resume print
   its line (`host rex (Rex terminal), agent claude (default)`).
-- The choice is written to `~/.orq/tasks/<id>/SESSION` (`host: …`, `agent: …`), a file orq
+- The choice is written to `./.orq/tasks/<id>/SESSION` (`host: …`, `agent: …`), a file orq
   owns, not to STATE. `orq resume` reopens there; a `--host` / `--agent` flag overrides and
   becomes the new record. No SESSION (older task, unreadable file): the `orq new` order.
 - `ORQ_SESSION_HOST` and `ORQ_AGENT` are no longer inputs: `loadSettings` sets them only from

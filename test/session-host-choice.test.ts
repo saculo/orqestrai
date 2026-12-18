@@ -6,16 +6,16 @@ import { ORQ } from "./orq"
 
 let T = ""
 const log = (f: string) => (existsSync(join(T, f)) ? readFileSync(join(T, f), "utf8") : "")
-const tasks = () => (existsSync(join(T, "home", "tasks")) ? readdirSync(join(T, "home", "tasks")) : [])
+const tasks = () => (existsSync(join(T, "run", ".orq", "tasks")) ? readdirSync(join(T, "run", ".orq", "tasks")) : [])
 
 const run = (args: string[], marks: Record<string, string>) => {
   const env: Record<string, string | undefined> = { ...process.env }
   for (const k of ["HC_TERMINAL_ID", "REX_BLOCK", "REX_SESSION", "CLAUDECODE"]) delete env[k]
   const r = Bun.spawnSync([...ORQ, ...args], {
+    cwd: join(T, "run"),
     env: {
       ...env,
       ...marks,
-      ORQ_HOME: join(T, "home"),
       ORQ_CONFIG: join(T, "config.toml"),
       HOME: join(T, "userhome"),
       CLAUDE_CONFIG_DIR: join(T, "claude"),
@@ -33,6 +33,7 @@ const NEW = ["new", "--project", "p", "--playbook", "feature", "x"]
 beforeEach(() => {
   T = mkdtempSync(join(tmpdir(), "orq-v-"))
   mkdirSync(join(T, "userhome"))
+  mkdirSync(join(T, "run")) // the folder orq runs in
   git("init", "-q", "--bare", "-b", "main", join(T, "origin.git"))
   git("init", "-q", "-b", "main", join(T, "proj"))
   git("-C", join(T, "proj"), "commit", "-q", "--allow-empty", "-m", "init")
