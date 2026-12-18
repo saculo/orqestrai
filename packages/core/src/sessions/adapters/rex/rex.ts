@@ -20,21 +20,29 @@ const rex = (args: ReadonlyArray<string>) =>
     return yield* run("env", [rex, ...args])
   })
 
-/** The guessed shape of `rex ls --json`; a correction touches only this Schema. */
+/** `rex ls --json`: the sessions, without their windows. */
 const Sessions = Schema.fromJsonString(
-  Schema.Struct({
-    sessions: Schema.Array(Schema.Struct({ label: Schema.String, windows: Schema.Array(Schema.Struct({ label: Schema.String })) })),
-  }),
+  Schema.Struct({ sessions: Schema.Array(Schema.Struct({ session_id: Schema.String, label: Schema.optional(Schema.String) })) }),
 )
 const decodeSessions = Schema.decodeUnknownEffect(Sessions)
 
+/** `rex window ls -s <session> --json`: the windows of one session. */
+const Windows = Schema.fromJsonString(
+  Schema.Struct({ windows: Schema.Array(Schema.Struct({ window_id: Schema.String, label: Schema.optional(Schema.String) })) }),
+)
+const decodeWindows = Schema.decodeUnknownEffect(Windows)
+
 const notReachable = (hand: string) =>
-  new OrqError({ message: `the Rex server is not reachable; start it, or start the task by hand:\n  ${hand}` })
+  new OrqError({
+    message: hand
+      ? `the Rex server is not reachable; start it, or start the task by hand:\n  ${hand}`
+      : "the Rex server is not reachable; start it",
+  })
 
 const rexError = (what: string, out: { code: number; stderr: string }) =>
   new OrqError({ message: `${what}: ${out.stderr.trim() || `rex exit ${out.code}`}` })
 
-/** The live sessions with their windows, or undefined when rex is not installed. */
+/** The live sessions, or undefined when rex is not installed. */
 const liveSessions = (hand: string) =>
   Effect.gen(function* () {
     const out = yield* rex(["ls", "--json"])
@@ -47,6 +55,18 @@ const liveSessions = (hand: string) =>
     return decoded.sessions
   })
 
+/** The windows of the session `sessionId`. */
+const windowsOf = (sessionId: string, hand: string) =>
+  Effect.gen(function* () {
+    const out = yield* rex(["window", "ls", "-s", sessionId, "--json"])
+    if (out.code === NOT_REACHABLE) return yield* notReachable(hand)
+    if (out.code !== 0) return yield* rexError(`rex window ls -s ${sessionId}`, out)
+    const decoded = yield* decodeWindows(out.stdout).pipe(
+      Effect.mapError(() => new OrqError({ message: `rex window ls -s ${sessionId}: its output cannot be read` })),
+    )
+    return decoded.windows
+  })
+
 /** `rex new`: the session of the project, in the home repo. Returns rex's exit code, 127 when rex is not there. */
 const createSession = (space: string, cwd: string) =>
   Effect.gen(function* () {
@@ -55,29 +75,44 @@ const createSession = (space: string, cwd: string) =>
     return made.code
   })
 
+/** Where the task's window goes: the listed session's id (a listed session is addressed by its id, so
+ * another session with the same label is never used), or the label of the session just created.
+ * "running": the task already has a window there. undefined: rex is not installed. */
+const targetSession = (id: string, space: string, cwd: string, hand: string) =>
+  Effect.gen(function* () {
+    const sessions = yield* liveSessions(hand)
+    if (sessions === undefined) return undefined
+    const session = sessions.find((s) => s.label === space)
+    if (session === undefined) return (yield* createSession(space, cwd)) === NOT_FOUND ? undefined : space
+    const running = (yield* windowsOf(session.session_id, hand)).some((w) => w.label === id)
+    return running ? ("running" as const) : session.session_id
+  })
+
 /** Open the task's window in the project's Rex session (created first if it is not listed), or return the command to run by hand. */
 const open = ({ id, cwd, space, argv }: SessionToOpen) =>
   Effect.gen(function* () {
     const hand = `cd ${shellQuote(cwd)} && ${argv.map(shellQuote).join(" ")}`
     const handCommand = `no rex; start the task with:\n  ${hand}`
-    const sessions = yield* liveSessions(hand)
-    if (sessions === undefined) return handCommand
-
-    const session = sessions.find((s) => s.label === space)
-    if (session?.windows.some((w) => w.label === id)) return `${id} is already running in Rex session ${space}`
-    if (session === undefined && (yield* createSession(space, cwd)) === NOT_FOUND) return handCommand
-    const out = yield* rex(["window", "new", "-s", space, id, "--cwd", cwd, "--focus=false", "--", ...argv])
+    const target = yield* targetSession(id, space, cwd, hand)
+    if (target === undefined) return handCommand
+    if (target === "running") return `${id} is already running in Rex session ${space}`
+    const out = yield* rex(["window", "new", "-s", target, id, "--cwd", cwd, "--focus=false", "--", ...argv])
     if (out.code === NOT_FOUND) return handCommand
     if (out.code === NOT_REACHABLE) return yield* notReachable(hand)
     if (out.code !== 0) return yield* rexError(`cannot start ${id}`, out)
     return `started ${id} in Rex session ${space}`
   })
 
-/** Rex has no known command to close a window: the task's window is left open. */
+/** Ends the task's session: closes its window (labelled with the task id) in whichever Rex session holds it. */
 const close = (id: string) =>
   Effect.gen(function* () {
-    const sessions = yield* liveSessions("")
-    if (sessions?.some((s) => s.windows.some((w) => w.label === id))) return `${id}: the Rex window is left open; close it in Rex`
+    for (const session of (yield* liveSessions("")) ?? []) {
+      const window = (yield* windowsOf(session.session_id, "")).find((w) => w.label === id)
+      if (window === undefined) continue
+      const closed = yield* rex(["window", "close", "-s", session.session_id, window.window_id])
+      if (closed.code !== 0) return yield* rexError(`cannot close the Rex window of ${id}`, closed)
+      return `${id}: session ended (Rex window closed)`
+    }
     return `${id}: no session running`
   })
 
