@@ -64,4 +64,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ISSUE: ${{ github.event.issue.number }}
           TASK: ${{ steps.trigger.outputs.task }}
-        run: gh issue comment "$ISSUE" --body "orqestrai queued this issue ($TASK on orq-server). orq watch comments the task's id when it starts it."
+        run: gh issue comment "$ISSUE" --body "orqestrai added the task $TASK. It starts when orq watch picks it up."

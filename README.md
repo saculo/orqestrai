@@ -191,14 +191,37 @@ root). The session installs the browser itself (`npx @e2e-dev/web install chromi
 sandbox, allow Playwright's download hosts: `cdn.playwright.dev`,
 `playwright.download.prss.microsoft.com` and `storage.googleapis.com`.
 
+### GitHub issues (optional)
+
+`orq watch`, on the sessions' machine, outside the sandbox, turns labelled issues into tasks.
+Every 60 s (`ORQ_WATCH_INTERVAL`) it asks GitHub, with the machine's `gh` login, for the open
+issues of each repo in `[github] repos` that carry a label one of the project's automation files
+names (`.orqestrai/automations/*.md` in its checkout, step 5 below). Each issue not started yet
+becomes a task as `orq new` makes it: in the `[projects]` entry whose checkout `[github] repos`
+names (else the project named like the repo), with the automation's rendered request, and the
+host and agent `orq new` would choose (`--host`, `--agent`, or the settings). orq comments
+`orqestrai started the task T-NNNN.` on the issue; an issue with that comment, or listed in
+`<ORQ_HOME>/watch/started`, is never started again. Nothing reaches the machine from outside: no
+webhook, no open port, no Actions job. `gh` needs Issues read and write.
+
+```toml
+[github]
+repos = { "me/my-app" = "~/Projects/my-app" }
+```
+
+Run it as a service, e.g. a systemd user unit with `ExecStart=%h/.local/bin/orq watch --host rex`
+and `Restart=always`. The label is the review: label only issues you have read.
+
 ### GitHub trigger (optional)
 
 A label on a GitHub issue can add a task and start it. The server never runs a command and
 nothing from GitHub reaches your machines directly:
 
 ```
-issue labeled → Actions job → Tailscale → orq-server's trigger port → /starts stream → orq watch → orq new
+issue labeled → Actions job → Tailscale → orq-server's trigger port → /starts stream
 ```
+
+Nothing starts the tasks this trigger adds any more; use `orq watch` (GitHub issues, above).
 
 **Who can start a task.** Every label trigger starts its task, and anyone who can add the
 label can start one. The label is the review. The issue's text becomes the agent's request,
@@ -295,18 +318,6 @@ reason. The first file by name that names the label is used.
 A task from an issue that was already added is not added twice: the job prints
 `<id> already there` and adds no comment.
 
-**6. `orq watch`**, on the sessions' machine, outside the sandbox. It keeps orq-server's
-`/starts` stream open and makes each queued issue a task, as `orq new` does: in the project
-whose checkout `[github] repos` names (else the project named like the repo), with the host
-and agent `orq new` would choose (`--host`, `--agent`, or the settings; set `host = "rex"` for
-Rex). It comments the task's id on the issue (`gh`, with Issues write), and reconnects when the
-stream drops. Run it as a service, e.g. a systemd user unit:
-
-```ini
-[Service]
-ExecStart=%h/.local/bin/orq watch
-Restart=always
-```
 
 ### Secret files (second lock)
 

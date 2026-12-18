@@ -1,29 +1,45 @@
-// `orq watch`: on the sessions' machine, outside the sandbox. Keeps orq-server's start stream
-// (GET /starts, Server-Sent Events) open. Each id it names is a GitHub issue the label trigger
-// queued on the server; watch makes it a task as `orq new` does (STATE, worktree, session), marks
-// the queued one started, and comments the task's id on the issue. The server sends the waiting
-// ones at connect and each new one after; a stream that ends or goes quiet is opened again.
+// `orq watch`: on the sessions' machine, outside the sandbox. Every ORQ_WATCH_INTERVAL seconds it
+// asks GitHub (gh, the machine's login) for the open issues of each [github] repo that carry a
+// label one of the project's automation files names (`.orqestrai/automations/*.md` in its
+// checkout). Each issue not started yet becomes a task as `orq new` makes it (STATE, worktree,
+// session), with the automation's rendered request, and gets a comment with the task's id.
+// Nothing reaches this machine from outside: no webhook, no open port, no orq-server.
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { run } from "@orqestrai/core/proc.ts"
 import { openSession } from "@orqestrai/core/sessions/session.ts"
-import { openStarts } from "@orqestrai/core/tasks/client.ts"
 import { OrqError } from "@orqestrai/core/tasks/domain.ts"
-import { TaskStore } from "@orqestrai/core/tasks/store.ts"
-import { Config, Console, Duration, Effect, Option } from "effect"
+import { Config, Console, Duration, Effect, type Option, Schema } from "effect"
 import { Command } from "effect/cli"
+import { type Automation, automationsOf, render } from "./automations.ts"
 import { projectSpace } from "./git.ts"
 import { newTask } from "./new.ts"
 import { choose, sessionFlags, sessionLayer } from "./session-choice.ts"
-import { withState } from "./with-state.ts"
-
-/** The server sends a ping every 15 s; no data for this long is a dropped line. */
-const QUIET_MS = 45_000
 
 const settings = Config.all({
-  retry: Config.Number("ORQ_WATCH_RETRY").pipe(Config.withDefault(2)),
+  interval: Config.Number("ORQ_WATCH_INTERVAL").pipe(Config.withDefault(60)),
 })
 
+/** The comment that says an issue has its task; watch also looks for it, so an issue is started once. */
+const STARTED = "orqestrai started the task"
+
 type Flags = { host: Option.Option<"herdr" | "rex">; agent: Option.Option<"claude" | "agy"> }
+
+const Issues = Schema.fromJsonString(
+  Schema.Array(Schema.Struct({ number: Schema.Number, title: Schema.String, body: Schema.String, url: Schema.String })),
+)
+type Issue = (typeof Issues.Type)[number]
+const Comments = Schema.fromJsonString(Schema.Struct({ comments: Schema.Array(Schema.Struct({ body: Schema.String })) }))
+
+const gh = (args: ReadonlyArray<string>) =>
+  run("gh", args).pipe(
+    Effect.flatMap((out) =>
+      out.code === 0
+        ? Effect.succeed(out.stdout)
+        : Effect.fail(new OrqError({ message: `gh ${args[0]} ${args[1]}: ${out.stderr.trim()}` })),
+    ),
+  )
 
 /** The project of a GitHub repo: the [projects] entry whose checkout [github] repos names, else
  * the project named like the repo (saculo/meal-prep → meal-prep). */
@@ -34,93 +50,86 @@ const projectOf = (repo: string) =>
     const byCheckout = Object.entries(projects).find(([, dir]) => checkout !== undefined && dir === checkout)?.[0]
     const byName = repo.split("/").pop() ?? ""
     const project = byCheckout ?? (projects[byName] === undefined ? undefined : byName)
-    if (project === undefined) return yield* new OrqError({ message: `no project for ${repo}: add it to [projects] (and [github] repos)` })
+    if (project === undefined) return yield* new OrqError({ message: `no project for ${repo}: add it to [projects]` })
     return project
   })
 
-/** The request the trigger stored: REQUEST.md without its front matter. */
-const requestOf = (db: TaskStore["Service"], id: string) =>
-  db.file(id, "REQUEST.md").pipe(
-    Effect.map((bytes) =>
-      new TextDecoder()
-        .decode(bytes)
-        .replace(/^---\n[\s\S]*?\n---\n/, "")
-        .trim(),
-    ),
-  )
-
-/** Tells the issue the id of its task; a failed comment is only reported, the task stands. */
-const comment = (issue: string, id: string) =>
-  run("gh", ["issue", "comment", issue, "--body", `orqestrai started the task ${id}.`]).pipe(
-    Effect.flatMap((out) => (out.code === 0 ? Effect.void : Console.error(`orq watch: comment on ${issue}: ${out.stderr.trim()}`))),
-  )
-
-/** Makes the queued task `queued` a task of its own, marks the queued one started, then opens its session. */
-const startOne = (flags: Flags) => (queued: string) =>
-  Effect.gen(function* () {
-    const db = yield* TaskStore
-    const task = yield* db.get(queued)
-    if (task.worktree !== null) return // already started: another watcher, or a duplicate id
-    const issue = (yield* db.links(queued)).find((l) => l.kind === "gh-issue")?.ref
-    const project = yield* projectOf(task.repo)
-    const playbook = task.type ?? "feature"
-    const choice = yield* choose(flags, undefined)
-    const made = yield* newTask(project, playbook, yield* requestOf(db, queued), { host: choice.host.value, agent: choice.agent.value })
-    yield* db.start(queued, task.repo, made.worktree)
-    yield* db.link(queued, "orq-task", made.id, "related")
-    yield* Console.log(`${queued} → ${made.id}  ${made.worktree}`)
-    if (issue !== undefined) yield* comment(issue, made.id)
-    const { homeRepo } = yield* OrqConfig
-    const opened = { id: made.id, playbook, state: made.state, worktree: made.worktree }
-    yield* Console.log(yield* openSession(opened, homeRepo, yield* projectSpace(made.checkout)).pipe(Effect.provide(sessionLayer(choice))))
-  }).pipe(Effect.catch((e) => Console.error(`orq watch: ${queued}: ${e.message}`))) // one task's failure never stops the watch
-
-/** The ids of the events in `buffer`, and what is left of it. */
-const events = (buffer: string) => {
-  const parts = buffer.split("\n\n")
-  const rest = parts.pop() ?? ""
-  return { ids: parts.filter((p) => p.startsWith("data: ")).map((p) => p.slice(6).trim()), rest }
+/** The issues already started: `<url> <task id>` lines in <orq home>/watch/started. */
+const ledger = (orqHome: string) => {
+  const file = join(orqHome, "watch", "started")
+  return {
+    has: (url: string) =>
+      existsSync(file) &&
+      readFileSync(file, "utf8")
+        .split("\n")
+        .some((l) => l.split(" ")[0] === url),
+    add: (url: string, id: string) =>
+      Effect.sync(() => {
+        mkdirSync(join(orqHome, "watch"), { recursive: true })
+        appendFileSync(file, `${url} ${id}\n`)
+      }),
+  }
 }
 
-const follow = (reader: ReadableStreamDefaultReader<Uint8Array>, start: (id: string) => Effect.Effect<void, never, never>) =>
+/** Whether the issue already says it has a task (a lost ledger, or another machine). */
+const commented = (issue: Issue) =>
+  gh(["issue", "view", issue.url, "--json", "comments"]).pipe(
+    Effect.flatMap((json) =>
+      Schema.decodeUnknownEffect(Comments)(json).pipe(
+        Effect.mapError(() => new OrqError({ message: `gh issue view ${issue.url}: its output cannot be read` })),
+      ),
+    ),
+    Effect.map(({ comments }) => comments.some((c) => c.body.includes(STARTED))),
+  )
+
+/** Makes the issue a task, records it, tells the issue, opens the session. */
+const startIssue = (flags: Flags, repo: string, automation: Automation, issue: Issue) =>
   Effect.gen(function* () {
-    const text = new TextDecoder()
-    let buffer = ""
-    for (;;) {
-      const chunk = yield* Effect.tryPromise({
-        try: () => reader.read(),
-        catch: (e) => new OrqError({ message: String(e) }),
-      }).pipe(Effect.timeout(Duration.millis(QUIET_MS)))
-      if (chunk.done) return
-      const { ids, rest } = events(buffer + text.decode(chunk.value, { stream: true }))
-      buffer = rest
-      for (const id of ids) yield* start(id)
-    }
-  }).pipe(Effect.ensuring(Effect.promise(() => reader.cancel().catch(() => undefined))))
+    const { orqHome, homeRepo } = yield* OrqConfig
+    const started = ledger(orqHome)
+    if (started.has(issue.url)) return
+    if (yield* commented(issue)) return yield* started.add(issue.url, "?")
+    const project = yield* projectOf(repo)
+    const values = { title: issue.title, body: issue.body, url: issue.url, number: String(issue.number), repo }
+    const choice = yield* choose(flags, undefined)
+    const session = { host: choice.host.value, agent: choice.agent.value }
+    const made = yield* newTask(project, "feature", render(automation.template, values), session)
+    yield* started.add(issue.url, made.id) // before anything that can fail: an issue gets one task
+    yield* Console.log(`${repo}#${issue.number} → ${made.id}  ${made.worktree}`)
+    yield* gh(["issue", "comment", issue.url, "--body", `${STARTED} ${made.id}.`]).pipe(
+      Effect.catch((e) => Console.error(`orq watch: ${e.message}`)), // the task stands without its comment
+    )
+    const opened = { id: made.id, playbook: "feature", state: made.state, worktree: made.worktree }
+    yield* Console.log(yield* openSession(opened, homeRepo, yield* projectSpace(made.checkout)).pipe(Effect.provide(sessionLayer(choice))))
+  }).pipe(Effect.catch((e) => Console.error(`orq watch: ${repo}#${issue.number}: ${e.message}`))) // one issue never stops the watch
+
+const decodeIssues = (json: string) =>
+  Schema.decodeUnknownEffect(Issues)(json).pipe(
+    Effect.mapError(() => new OrqError({ message: "gh issue list: its output cannot be read" })),
+  )
+
+/** One look at one repo: each label its automations name, its open issues with that label. */
+const pollRepo = (flags: Flags, repo: string, checkout: string) =>
+  Effect.gen(function* () {
+    for (const automation of yield* automationsOf(checkout))
+      for (const label of automation.labels) {
+        const json = yield* gh(["issue", "list", "-R", repo, "--label", label, "--state", "open", "--json", "number,title,body,url"])
+        for (const issue of yield* decodeIssues(json)) yield* startIssue(flags, repo, automation, issue)
+      }
+  }).pipe(Effect.catch((e) => Console.error(`orq watch: ${repo}: ${e.message}`))) // the next look tries again
 
 export const watch = Command.make("watch", { ...sessionFlags }, (flags) =>
   Effect.gen(function* () {
-    const { retry } = yield* settings
-    const { server } = yield* OrqConfig
-    const context = yield* Effect.context<Effect.Services<ReturnType<ReturnType<typeof startOne>>>>()
-    const start = (id: string) => startOne(flags)(id).pipe(Effect.provideContext(context))
-    // no orq-server at the first try is an error; once connected, a dropped line is opened again
-    const first = yield* openStarts.pipe(
-      Effect.map(Option.some),
-      Effect.catch((e) => (e.message.startsWith("no orq-server") ? Effect.fail(e) : Effect.succeed(Option.none()))),
-    )
-    yield* Console.log(`watching ${server} for issues to start`)
-    let reader = first
+    const { interval } = yield* settings
+    const { githubRepos } = yield* OrqConfig
+    const repos = Object.entries(githubRepos)
+    if (repos.length === 0) return yield* new OrqError({ message: "no repos to watch: add them to [github] repos in the settings file" })
+    yield* Console.log(`watching ${repos.map(([r]) => r).join(", ")} every ${interval}s for labelled issues`)
     for (;;) {
-      yield* (Option.isSome(reader) ? Effect.succeed(reader.value) : openStarts).pipe(
-        Effect.flatMap((r) => follow(r, start)),
-        Effect.catch(() => Effect.void), // a dropped or quiet line: open it again after `retry` seconds
-      )
-      reader = Option.none()
-      yield* Effect.sleep(Duration.seconds(retry))
+      for (const [repo, checkout] of repos) yield* pollRepo(flags, repo, checkout)
+      yield* Effect.sleep(Duration.seconds(interval))
     }
   }),
 ).pipe(
-  Command.withDescription("start a task for each GitHub issue the label trigger queued on orq-server; reconnects, runs until stopped"),
-  withState,
+  Command.withDescription("start a task for each open GitHub issue with an automation's label in the [github] repos; runs until stopped"),
 )

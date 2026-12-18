@@ -1,5 +1,5 @@
-// `orq watch`: a GitHub issue queued by the label trigger becomes a task as `orq new` makes it
-// (STATE, worktree, session), against a test orq-server, a fake `rex` and a fake `gh`.
+// `orq watch`: open GitHub issues with an automation's label become tasks as `orq new` makes them
+// (STATE, worktree, session), against a fake `gh` (issue lists and comments from files) and a fake `rex`.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -7,13 +7,25 @@ import { join } from "node:path"
 import type { Subprocess } from "bun"
 import { FAKE_REX, rexSessions } from "./fake-rex.ts"
 import { ORQ } from "./orq.ts"
-import { startServer } from "./server.ts"
 
+// issue list -R <repo> --label <label>: issues-<owner>_<name>-<label>.json; issue view <url>: comments-<number>.json
 const FAKE_GH = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_REX_DIR/gh-log"
+case "$1 $2" in
+  "issue list") f="$FAKE_REX_DIR/issues-\${4//\\//_}-$6.json"; if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi ;;
+  "issue view") f="$FAKE_REX_DIR/comments-\${3##*/}.json"; if [ -f "$f" ]; then cat "$f"; else echo '{"comments":[]}'; fi ;;
+esac
 `
-const TOKEN = "s3cret-token"
-let dir: string, checkout: string, socket: string, trig: number, server: Subprocess
+const AUTOMATION = `---
+provider: github
+event: issue_labeled
+labels: [orq]
+---
+Fix {{repo}}#{{number}}: {{title}}
+
+{{body}}
+`
+let dir: string, app: string
 const watchers: Subprocess[] = []
 
 const sh = (cmd: string[], cwd: string) => {
@@ -21,43 +33,48 @@ const sh = (cmd: string[], cwd: string) => {
   if (p.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${p.stderr.toString()}`)
 }
 
-const env = () => ({
-  ...process.env,
-  ORQ_CONFIG: join(dir, "config.toml"),
-  ORQ_HOME: join(dir, "orq"),
-  ORQ_SERVER: socket,
-  ORQ_REX: join(dir, "rex"),
-  ORQ_WATCH_RETRY: "0.2",
-  FAKE_REX_DIR: dir,
-  PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-})
-
-const orq = (args: string[]) => {
-  const p = Bun.spawnSync([...ORQ, ...args], { env: env(), stdout: "pipe", stderr: "pipe" })
-  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
+/** A project checkout with an origin and the `orq` automation. */
+const aProject = (name: string) => {
+  const checkout = join(dir, name)
+  const origin = join(dir, `${name}.git`)
+  sh(["git", "init", "-q", "--bare", "-b", "main", origin], dir)
+  sh(["git", "clone", "-q", origin, checkout], dir)
+  sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"], checkout)
+  sh(["git", "push", "-q", "origin", "main"], checkout)
+  mkdirSync(join(checkout, ".orqestrai", "automations"), { recursive: true })
+  writeFileSync(join(checkout, ".orqestrai", "automations", "orq.md"), AUTOMATION)
+  return checkout
 }
 
 const watch = () => {
-  const p = Bun.spawn([...ORQ, "watch"], { env: env(), stdout: "pipe", stderr: "pipe" })
+  const p = Bun.spawn([...ORQ, "watch"], {
+    env: {
+      ...process.env,
+      ORQ_CONFIG: join(dir, "config.toml"),
+      ORQ_HOME: join(dir, "orq"),
+      ORQ_REX: join(dir, "rex"),
+      ORQ_WATCH_INTERVAL: "0.3",
+      FAKE_REX_DIR: dir,
+      PATH: `${join(dir, "bin")}:${process.env.PATH}`,
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
   watchers.push(p)
   return p
 }
 
-/** An issue of `repo` arrives through the trigger port; the queued task's id on the server. */
-const anIssue = async (repo: string, n: number) => {
-  const res = await fetch(`http://127.0.0.1:${trig}/github/issues`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
-    body: JSON.stringify({
-      repo,
-      issue: { url: `https://github.com/${repo}/issues/${n}`, number: n, title: `Fix thing ${n}` },
-      request: `please fix thing ${n}`,
-    }),
-  })
-  return ((await res.json()) as { id: string }).id
-}
+/** The open issues with the label `orq` that the fake gh lists for `repo`. */
+const issues = (repo: string, ...numbers: number[]) =>
+  writeFileSync(
+    join(dir, `issues-${repo.replace("/", "_")}-orq.json`),
+    JSON.stringify(
+      numbers.map((n) => ({ number: n, title: `Fix thing ${n}`, body: `details ${n}`, url: `https://github.com/${repo}/issues/${n}` })),
+    ),
+  )
 
 const lines = (file: string) => (existsSync(join(dir, file)) ? readFileSync(join(dir, file), "utf8").trim().split("\n") : [])
+const windows = () => lines("log").filter((l) => l.startsWith("window new"))
 
 /** Polls `read` until it gives something, or fails after `ms`. */
 const eventually = async <T>(read: () => T | undefined | false, ms = 30000): Promise<T> => {
@@ -70,14 +87,9 @@ const eventually = async <T>(read: () => T | undefined | false, ms = 30000): Pro
   }
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "orq-watch-"))
-  checkout = join(dir, "app")
-  const origin = join(dir, "origin.git")
-  sh(["git", "init", "-q", "--bare", "-b", "main", origin], dir)
-  sh(["git", "clone", "-q", origin, checkout], dir)
-  sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"], checkout)
-  sh(["git", "push", "-q", "origin", "main"], checkout)
+  app = aProject("app")
   mkdirSync(join(dir, "homerepo"))
   mkdirSync(join(dir, "bin"))
   writeFileSync(join(dir, "rex"), FAKE_REX)
@@ -86,54 +98,56 @@ beforeEach(async () => {
   rexSessions(dir, { app: [] })
   writeFileSync(
     join(dir, "config.toml"),
-    `home = "${join(dir, "homerepo")}"\nhost = "rex"\n\n[projects]\napp = "${checkout}"\n\n[github]\nrepos = { "acme/app" = "${checkout}" }\n`,
+    `home = "${join(dir, "homerepo")}"\nhost = "rex"\n\n[projects]\napp = "${app}"\n\n[github]\nrepos = { "acme/app" = "${app}" }\n`,
   )
-  socket = join(dir, "orq.sock")
-  trig = 30000 + Math.floor(Math.random() * 10000)
-  server = await startServer(socket, { ORQ_DATA: join(dir, "server"), ORQ_TRIGGER_TOKEN: TOKEN }, undefined, undefined, trig)
 })
 
-afterEach(async () => {
+afterEach(() => {
   for (const w of watchers.splice(0)) w.kill()
-  server.kill()
-  await server.exited
   rmSync(dir, { recursive: true, force: true })
 })
 
 describe("orq watch", () => {
-  test("W1: a queued issue becomes a task with its request, a Rex window and a comment with its id", async () => {
-    const queued = await anIssue("acme/app", 7)
+  test("W1: a labelled issue becomes a task with the automation's request, a Rex window and a comment with its id", async () => {
+    issues("acme/app", 7)
     watch()
-    const window = await eventually(() => lines("log").find((l) => l.startsWith("window new")))
+    const window = await eventually(() => windows()[0])
     const id = /^window new -s session:app (T-\d+) /.exec(window)?.[1] ?? ""
     expect(id).toMatch(/^T-\d+$/)
     const state = readFileSync(join(dir, "orq", "tasks", id, "STATE"), "utf8")
     expect(state).toContain("project: app")
-    expect(state).toContain("please fix thing 7")
-    const commented = await eventually(() => lines("gh-log").find((l) => l.startsWith("issue comment")))
-    expect(commented).toBe(`issue comment https://github.com/acme/app/issues/7 --body orqestrai started the task ${id}.`)
-    const shown = orq(["show", queued]).out
-    expect(shown).toContain(`orq-task ${id}`)
-    expect(shown).not.toMatch(/worktree = null/)
+    expect(state).toContain("Fix acme/app#7: Fix thing 7")
+    const comment = await eventually(() => lines("gh-log").find((l) => l.startsWith("issue comment")))
+    expect(comment).toBe(`issue comment https://github.com/acme/app/issues/7 --body orqestrai started the task ${id}.`)
   }, 60000)
 
-  test("W2: an issue that is already started is not started again when watch reconnects", async () => {
-    await anIssue("acme/app", 8)
-    const first = watch()
-    await eventually(() => lines("log").some((l) => l.startsWith("window new")))
-    first.kill()
-    await first.exited
+  test("W2: an issue is started once, however often watch looks", async () => {
+    issues("acme/app", 8)
     watch()
-    await Bun.sleep(1500)
-    expect(lines("log").filter((l) => l.startsWith("window new"))).toHaveLength(1)
+    await eventually(() => windows().length > 0)
+    await eventually(() => lines("gh-log").filter((l) => l.startsWith("issue list")).length >= 4)
+    expect(windows()).toHaveLength(1)
   }, 60000)
 
-  test("W3: an issue of a repo with no project is reported, and the watch goes on", async () => {
-    await anIssue("acme/unknown", 9)
+  test("W3: an issue that already says it has a task gets no second one (a lost ledger, another machine)", async () => {
+    issues("acme/app", 9)
+    writeFileSync(join(dir, "comments-9.json"), JSON.stringify({ comments: [{ body: "orqestrai started the task T-0042." }] }))
+    watch()
+    await eventually(() => lines("gh-log").filter((l) => l.startsWith("issue list")).length >= 2)
+    expect(windows()).toHaveLength(0)
+  }, 60000)
+
+  test("W4: a repo with no project is reported, and the other repos are still watched", async () => {
+    const other = aProject("other")
+    writeFileSync(
+      join(dir, "config.toml"),
+      `home = "${join(dir, "homerepo")}"\nhost = "rex"\n\n[projects]\napp = "${app}"\n\n[github]\nrepos = { "acme/zzz" = "${other}", "acme/app" = "${app}" }\n`,
+    )
+    issues("acme/zzz", 1)
+    issues("acme/app", 2)
     const w = watch()
-    await anIssue("acme/app", 10)
-    await eventually(() => lines("log").some((l) => l.startsWith("window new")))
+    await eventually(() => windows().length > 0)
     w.kill()
-    expect(await new Response(w.stderr as ReadableStream).text()).toContain("no project for acme/unknown")
+    expect(await new Response(w.stderr as ReadableStream).text()).toContain("no project for acme/zzz")
   }, 60000)
 })
