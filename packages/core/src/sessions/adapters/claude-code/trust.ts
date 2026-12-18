@@ -1,7 +1,7 @@
 // Trust entries in Claude Code's config file.
 // Claude Code asks "do you trust this folder?" the first time it runs in one, and a task session
 // started by orq would wait on that dialog. The answer is kept in Claude's config file,
-// `projects[<folder>].hasTrustDialogAccepted`: orq sets it for the home repo the session runs in.
+// `projects[<folder>].hasTrustDialogAccepted`: orq sets it for the folder the session runs in.
 // Nothing else in the file is touched.
 import { homedir } from "node:os"
 import { join } from "node:path"

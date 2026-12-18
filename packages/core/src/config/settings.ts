@@ -15,8 +15,6 @@ const KEYS: Record<string, string> = {
   data: "ORQ_DATA",
   hc: "ORQ_HC",
   rex: "ORQ_REX",
-  // the home repo the task session runs in; not ORQ_HOME, which is orq's own root (~/.orq)
-  home: "ORQ_HOME_REPO",
 }
 /** Keys that take one of a few values: the variable and the values. */
 const CHOICES: Record<string, { name: string; values: string[] }> = {

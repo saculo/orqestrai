@@ -47,7 +47,7 @@ const makeWorktree = (checkout: string, branch: string, worktree: string, base: 
 /** Creates the task: its id, worktree, the project's checkout and the path of its STATE. */
 export const newTask = (project: string, playbook: string, request: string, session: SessionRecord) =>
   Effect.gen(function* () {
-    const { orqHome, projects } = yield* OrqConfig
+    const { orqRoot, projects } = yield* OrqConfig
     const checkout = projects[project]
     if (checkout === undefined) {
       const known = Object.keys(projects).join(", ") || "none"
@@ -56,11 +56,11 @@ export const newTask = (project: string, playbook: string, request: string, sess
     const base = yield* baseBranch(checkout)
     if ((yield* run("git", ["remote", "get-url", "origin"], checkout)).code === 0) yield* fetchBase(checkout, base)
 
-    const tasksDir = join(orqHome, "tasks")
+    const tasksDir = join(orqRoot, "tasks")
     const id = yield* claim(tasksDir)
     const folder = join(tasksDir, id)
     const branch = `orq/${id}-${slugify(request)}`
-    const worktree = join(orqHome, "worktrees", project, `${id}-${slugify(request)}`)
+    const worktree = join(orqRoot, "worktrees", project, `${id}-${slugify(request)}`)
     yield* Effect.gen(function* () {
       yield* makeWorktree(checkout, branch, worktree, base)
       const state = { project, task: id, playbook, step: "new", status: "TODO", note: "", worktree, branch, request } as const

@@ -24,12 +24,13 @@ const setup = (sessions?: Record<string, ReadonlyArray<string>>) => {
   writeFileSync(`${T}/config.toml`, `host = "rex"\n[projects]\np = "${T}/p"\n`)
   writeFileSync(`${T}/rex`, FAKE_REX)
   chmodSync(`${T}/rex`, 0o755)
+  mkdirSync(`${T}/run`) // the folder orq runs in
   if (sessions) rexSessions(T, sessions)
   const run = (...args: string[]) => {
     const r = Bun.spawnSync([...ORQ, ...args], {
+      cwd: `${T}/run`,
       env: {
         ...process.env,
-        ORQ_HOME: `${T}/home`,
         ORQ_CONFIG: `${T}/config.toml`,
         HOME: `${T}/userhome`,
         CLAUDE_CONFIG_DIR: `${T}/claude`,
@@ -58,7 +59,7 @@ describe("rex host", () => {
     expect(win).toContain("claude")
     expect(lines.some((l) => l.startsWith("new "))).toBe(false)
     expect(r.out.toLowerCase()).toContain("started")
-    expect(existsSync(`${T}/home/tasks/T-0100/STATE`)).toBe(true)
+    expect(existsSync(`${T}/run/.orq/tasks/T-0100/STATE`)).toBe(true)
   }, 60000)
 
   test("AC3: a task whose window is already in the session gets no second window", async () => {

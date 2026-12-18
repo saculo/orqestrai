@@ -21,28 +21,28 @@ const readEntry = (tasksDir: string, id: string): TaskEntry => {
   }
 }
 
-const entries = (orqHome: string) =>
+const entries = (orqRoot: string) =>
   Effect.try({
     try: () => {
-      const dir = join(orqHome, "tasks")
+      const dir = join(orqRoot, "tasks")
       if (!existsSync(dir)) return []
       return readdirSync(dir, { withFileTypes: true })
         .filter((d) => d.isDirectory() && /^T-\d+$/.test(d.name))
         .map((d) => readEntry(dir, d.name))
     },
-    catch: (e) => new OrqError({ message: `cannot read the tasks in ${orqHome}: ${message(e)}` }),
+    catch: (e) => new OrqError({ message: `cannot read the tasks in ${orqRoot}: ${message(e)}` }),
   })
 
 /** The rows now: folders read, filtered and sorted at the current time. */
 const rows = Effect.gen(function* () {
-  const { orqHome } = yield* OrqConfig
-  return statusRows(yield* entries(orqHome), yield* Clock.currentTimeMillis)
+  const { orqRoot } = yield* OrqConfig
+  return statusRows(yield* entries(orqRoot), yield* Clock.currentTimeMillis)
 })
 
 /** Writes the page and returns its path. */
 export const writeHtml = Effect.gen(function* () {
-  const { orqHome } = yield* OrqConfig
-  const path = join(orqHome, "status.html")
+  const { orqRoot } = yield* OrqConfig
+  const path = join(orqRoot, "status.html")
   const page = statusHtml(yield* rows)
   yield* Effect.try({
     try: () => writeFileSync(path, page),

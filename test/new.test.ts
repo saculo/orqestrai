@@ -5,8 +5,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { ORQ } from "./orq.ts"
 
-let dir: string, orqHome: string, config: string
+let dir: string, folder: string, orqHome: string, config: string
 
+/** `folder` is where orq runs; its root is `folder/.orq`. */
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
   if (p.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${p.stderr.toString()}`)
@@ -34,12 +35,12 @@ const settings = (projects: Record<string, string>) =>
   )
 
 // hc is not installed here: the session is only a command to start by hand (test/herdr.test.ts has the fake hc)
-const env = () => ({ ...process.env, ORQ_CONFIG: config, ORQ_HOME: orqHome, ORQ_HC: "orq-test-no-hc" })
+const env = () => ({ ...process.env, ORQ_CONFIG: config, ORQ_HC: "orq-test-no-hc" })
 
-const spawnNew = (args: string[]) => Bun.spawn([...ORQ, "new", ...args], { env: env(), stdout: "pipe", stderr: "pipe" })
+const spawnNew = (args: string[]) => Bun.spawn([...ORQ, "new", ...args], { cwd: folder, env: env(), stdout: "pipe", stderr: "pipe" })
 
 const orqNew = (...args: string[]) => {
-  const p = Bun.spawnSync([...ORQ, "new", ...args], { env: env(), stdout: "pipe", stderr: "pipe" })
+  const p = Bun.spawnSync([...ORQ, "new", ...args], { cwd: folder, env: env(), stdout: "pipe", stderr: "pipe" })
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
 }
 const tasks = () => (existsSync(join(orqHome, "tasks")) ? readdirSync(join(orqHome, "tasks")).sort() : [])
@@ -47,12 +48,30 @@ const state = (id: string) => readFileSync(join(orqHome, "tasks", id, "STATE"), 
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "orq-new-"))
-  orqHome = join(dir, "orq")
+  folder = join(dir, "folder")
+  mkdirSync(folder)
+  orqHome = join(folder, ".orq")
   config = join(dir, "config.toml")
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe("orq new", () => {
+  test("B4: ORQ_HOME and ORQ_HOME_REPO have no effect: the task is under the folder orq runs in", () => {
+    const p = aProject("p")
+    settings({ p: p.checkout })
+    const x = join(dir, "x")
+    const r = Bun.spawnSync([...ORQ, "new", "--project", "p", "--playbook", "feature", "Add it"], {
+      cwd: folder,
+      env: { ...env(), ORQ_HOME: x, ORQ_HOME_REPO: join(dir, "y") },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    expect(r.exitCode).toBe(0)
+    expect(tasks()).toEqual(["T-0100"])
+    expect(r.stdout.toString()).toContain(`cd ${folder} && env ORQ_TASK=T-0100`)
+    expect(existsSync(join(x, "tasks"))).toBe(false)
+  })
+
   test("creates the task's STATE, its worktree on the task branch, and prints the id", () => {
     const p = aProject("p")
     settings({ p: p.checkout })
