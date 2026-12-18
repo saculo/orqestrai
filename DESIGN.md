@@ -580,9 +580,12 @@ sessions' machine directly, and `orq-server` runs no command (ADR-0002).
 3. **Start stream.** `GET /starts` on the main listeners is an SSE stream of the GitHub
    tasks that wait to be started.
 4. **`orq watch`** (`packages/cli/src/watch.ts`), on the sessions' machine, outside the sandbox,
-   keeps `/starts` open, runs `orq start` in the checkout from `[github] repos` for each task
-   (the waiting ones when it connects, then each new one), and reconnects when the stream
-   drops.
+   keeps `/starts` open. For each queued issue (the waiting ones when it connects, then each new
+   one) it makes a task as `orq new` does: the project is the `[projects]` entry whose checkout
+   `[github] repos` names (else the one named like the repo), the request is the queued
+   REQUEST.md, the host and agent are chosen as for `orq new` (`--host`, `--agent`, the
+   settings). It marks the queued task started (linked `orq-task` to the new id), comments the
+   new id on the issue with `gh`, opens the session, and reconnects when the stream drops.
 
 Every label trigger starts its task. There is no second gate: the label is the review, and
 anyone who can add the label can start a task (§6). `orq init` does not write the workflow;

@@ -197,7 +197,7 @@ A label on a GitHub issue can add a task and start it. The server never runs a c
 nothing from GitHub reaches your machines directly:
 
 ```
-issue labeled → Actions job → Tailscale → orq-server's trigger port → /starts stream
+issue labeled → Actions job → Tailscale → orq-server's trigger port → /starts stream → orq watch → orq new
 ```
 
 **Who can start a task.** Every label trigger starts its task, and anyone who can add the
@@ -294,6 +294,19 @@ reason. The first file by name that names the label is used.
 
 A task from an issue that was already added is not added twice: the job prints
 `<id> already there` and adds no comment.
+
+**6. `orq watch`**, on the sessions' machine, outside the sandbox. It keeps orq-server's
+`/starts` stream open and makes each queued issue a task, as `orq new` does: in the project
+whose checkout `[github] repos` names (else the project named like the repo), with the host
+and agent `orq new` would choose (`--host`, `--agent`, or the settings; set `host = "rex"` for
+Rex). It comments the task's id on the issue (`gh`, with Issues write), and reconnects when the
+stream drops. Run it as a service, e.g. a systemd user unit:
+
+```ini
+[Service]
+ExecStart=%h/.local/bin/orq watch
+Restart=always
+```
 
 ### Secret files (second lock)
 
