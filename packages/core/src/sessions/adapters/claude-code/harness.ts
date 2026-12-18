@@ -10,7 +10,7 @@ import { trust, untrust } from "./trust.ts"
 export const ClaudeCodeHarness = Layer.effect(
   Harness,
   Effect.gen(function* () {
-    const { model, addDirs, homeRepo, claudeConfigDir } = yield* OrqConfig
+    const { model, addDirs, cwd, claudeConfigDir } = yield* OrqConfig
     return {
       command: ({ id, playbook, state, worktree }) => [
         "env",
@@ -23,7 +23,7 @@ export const ClaudeCodeHarness = Layer.effect(
         ...[worktree, ...addDirs.split(":").filter(Boolean)].map((dir) => `--add-dir=${dir}`),
         `/orq:${playbook} ${id}`,
       ],
-      trust: trust(claudeConfigDir, homeRepo),
+      trust: trust(claudeConfigDir, cwd),
       untrust: (worktree) => untrust(claudeConfigDir, worktree),
     }
   }),

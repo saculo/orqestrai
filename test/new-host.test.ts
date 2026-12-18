@@ -19,7 +19,7 @@ case "$1" in
 esac
 `
 
-let dir: string, checkout: string, home: string, orqHome: string, config: string
+let dir: string, checkout: string, runDir: string, orqHome: string, config: string
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -27,23 +27,23 @@ const sh = (cmd: string[], cwd: string) => {
 }
 const git = (cwd: string, ...args: string[]) => sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd)
 
-/** The settings: the home repo, the project `p`, and `lines` (host, agent) before [projects]. */
-const settings = (lines = "") => writeFileSync(config, `home = "${home}"\n${lines}\n[projects]\np = "${checkout}"\n`)
+/** The settings: the project `p`, and `lines` (host, agent) before [projects]. */
+const settings = (lines = "") => writeFileSync(config, `${lines}\n[projects]\np = "${checkout}"\n`)
 
 /** `orq new` for project p; `env` sets terminal markers or variables in the child's environment. */
 const orqNew = (flags: string[] = [], env: Record<string, string> = {}) => {
   const base = {
     ...process.env,
     ORQ_CONFIG: config,
-    ORQ_HOME: orqHome,
     ORQ_REX: join(dir, "rex"),
     ORQ_HC: join(dir, "hc"),
     FAKE_DIR: dir,
     CLAUDE_CONFIG_DIR: join(dir, "claude"),
     ...env,
   } as Record<string, string | undefined>
-  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_HOME_REPO"]) delete base[k]
+  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL"]) delete base[k]
   const p = Bun.spawnSync([...ORQ, "new", "--project", "p", "--playbook", "feature", ...flags, "Add search"], {
+    cwd: runDir,
     env: base as Record<string, string>,
     stdout: "pipe",
     stderr: "pipe",
@@ -60,10 +60,10 @@ const agentOf = (command: string) => /ORQ_STATE=\S+ (claude|agy)\b/.exec(command
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "orq-newhost-"))
   checkout = join(dir, "p")
-  home = join(dir, "homerepo")
-  orqHome = join(dir, "orq")
+  runDir = join(dir, "run")
+  orqHome = join(runDir, ".orq")
   config = join(dir, "config.toml")
-  mkdirSync(home)
+  mkdirSync(runDir)
   const origin = join(dir, "origin.git")
   sh(["git", "init", "-q", "--bare", "-b", "main", origin], dir)
   sh(["git", "clone", "-q", origin, checkout], dir)

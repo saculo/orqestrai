@@ -32,7 +32,7 @@ case "$1" in
 esac
 `
 
-let dir: string, checkout: string, home: string, orqHome: string, config: string
+let dir: string, checkout: string, runDir: string, orqHome: string, config: string
 
 const sh = (cmd: string[], cwd: string) => {
   const p = Bun.spawnSync(cmd, { cwd, stdout: "pipe", stderr: "pipe" })
@@ -44,7 +44,6 @@ const orqEnv = (extra: Record<string, string> = {}) => {
   const env = {
     ...process.env,
     ORQ_CONFIG: config,
-    ORQ_HOME: orqHome,
     ORQ_REX: join(dir, "rex"),
     ORQ_HC: join(dir, "hc"),
     FAKE_REX_DIR: dir,
@@ -52,15 +51,15 @@ const orqEnv = (extra: Record<string, string> = {}) => {
     CLAUDE_CONFIG_DIR: join(dir, "claude"),
     ...extra,
   } as Record<string, string | undefined>
-  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL", "ORQ_HOME_REPO"]) delete env[k]
+  for (const k of ["ORQ_SANDBOX", "ORQ_ADD_DIRS", "ORQ_MODEL"]) delete env[k]
   return env as Record<string, string>
 }
 
-/** The settings: the home repo, `host`, the project `p` (and `extra` lines before [projects]). */
-const settings = (lines = `host = "rex"\n`) => writeFileSync(config, `home = "${home}"\n${lines}\n[projects]\np = "${checkout}"\n`)
+/** The settings: `host`, the project `p` (and `extra` lines before [projects]). */
+const settings = (lines = `host = "rex"\n`) => writeFileSync(config, `${lines}\n[projects]\np = "${checkout}"\n`)
 
 const orq = (args: string[], extra: Record<string, string> = {}) => {
-  const p = Bun.spawnSync([...ORQ, ...args], { env: orqEnv(extra), stdout: "pipe", stderr: "pipe" })
+  const p = Bun.spawnSync([...ORQ, ...args], { cwd: runDir, env: orqEnv(extra), stdout: "pipe", stderr: "pipe" })
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() }
 }
 const orqNew = (extra: Record<string, string> = {}) => orq(["new", "--project", "p", "--playbook", "feature", "Add search"], extra)
@@ -75,10 +74,10 @@ const stateOf = (id: string) => join(orqHome, "tasks", id, "STATE")
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "orq-rex-"))
   checkout = join(dir, "p")
-  home = join(dir, "homerepo")
-  orqHome = join(dir, "orq")
+  runDir = join(dir, "run")
+  orqHome = join(runDir, ".orq")
   config = join(dir, "config.toml")
-  mkdirSync(home)
+  mkdirSync(runDir)
   const origin = join(dir, "origin.git")
   sh(["git", "init", "-q", "--bare", "-b", "main", origin], dir)
   sh(["git", "clone", "-q", origin, checkout], dir)
@@ -103,9 +102,9 @@ describe("the task session of orq new, hosted by Rex", () => {
     expect(id).toBe("T-0100")
     expect(calls()).toEqual([
       "ls --json",
-      `new p --cwd ${home}`,
+      `new p --cwd ${runDir}`,
       expect.stringMatching(
-        new RegExp(`^window new -s p T-0100 --cwd ${home} --focus=false -- env ORQ_TASK=T-0100 ORQ_STATE=${stateOf(id)} `),
+        new RegExp(`^window new -s p T-0100 --cwd ${runDir} --focus=false -- env ORQ_TASK=T-0100 ORQ_STATE=${stateOf(id)} `),
       ),
     ])
   })
@@ -116,7 +115,7 @@ describe("the task session of orq new, hosted by Rex", () => {
     expect(r.code).not.toBe(0)
     const id = idOf(r.out)
     expect(r.err).toContain("the Rex server is not reachable")
-    expect(r.err).toContain(`cd ${home} && env ORQ_TASK=T-0100 ORQ_STATE=${stateOf(id)}`)
+    expect(r.err).toContain(`cd ${runDir} && env ORQ_TASK=T-0100 ORQ_STATE=${stateOf(id)}`)
     expect(calls().some((c) => c.startsWith("window new"))).toBe(false)
     expect(readFileSync(stateOf(id), "utf8")).toContain("status: TODO")
     expect(existsSync(join(orqHome, "worktrees", "p", `${id}-add-search`))).toBe(true)
@@ -125,7 +124,7 @@ describe("the task session of orq new, hosted by Rex", () => {
   test("B3: without rex, orq prints the command to run by hand", () => {
     const r = orqNew({ ORQ_REX: "orq-test-no-rex" })
     expect(r.code).toBe(0)
-    expect(r.out).toContain(`cd ${home} && env ORQ_TASK=T-0100 ORQ_STATE=`)
+    expect(r.out).toContain(`cd ${runDir} && env ORQ_TASK=T-0100 ORQ_STATE=`)
   })
 
   test("B4: a failing rex window new is an error with rex's message", () => {
@@ -143,7 +142,7 @@ describe("the task session of orq new, hosted by Rex", () => {
     git(checkout, "push", "-q", "origin", "main")
     const r = orqNew()
     expect(r.code).toBe(0)
-    expect(calls()).toContain(`new meals --cwd ${home}`)
+    expect(calls()).toContain(`new meals --cwd ${runDir}`)
     expect(calls().some((c) => c.startsWith("window new -s meals T-0100 "))).toBe(true)
   })
 })

@@ -2,7 +2,9 @@
 
 - Run: `bun test` from the repository root. Every CLI test runs the real `orq` command as a
   process (`test/orq.ts`: from source, or `ORQ_BIN`). The whole suite takes 8 to 18 minutes
-  on the 1-CPU machine (T-0016: 464 s, then 1052 s): run it in the background.
+  on the 1-CPU machine (T-0016: 464 s, then 1052 s): run it in the background. Run one full
+  suite at a time: two at once (verifier and reviewer) push many tests past 5000 ms (T-0100:
+  24 timeouts, then green with `--timeout 60000`).
 - **`orq show` output:** it prints the task's fields (title, branch) above its events, so a
   test that matches a word anywhere in it can pass on the title. Match the whole event line
   (`/^.*\brequest +<detail>$/m`, `test/set-request.test.ts`).
@@ -26,8 +28,8 @@
   terminal (Herdr sets `HC_TERMINAL_ID`) never picks the host (ADR 0006). A test that needs a
   host sets a marker, `--host`, or `host` in the settings in the child's env
   (`test/session-host-choice.test.ts`).
-- **`orq new` / `orq resume` / `orq status`** need no orq-server (ADR 0005, 0006): give the test its own `ORQ_HOME`
-  (tasks, worktrees), `ORQ_CONFIG` with `[projects]`, `HOME`, a bare git origin and the fake hc
+- **`orq new` / `orq resume` / `orq status`** need no orq-server (ADR 0005, 0006): run it in a temp folder as the
+  current directory (`cwd`; tasks and worktrees go to its `.orq`), `ORQ_CONFIG` with `[projects]`, `HOME`, a bare git origin and the fake hc
   (`test/new.test.ts`, `.claude/skills/verify-cli`). Make a task with `orq new`, then edit its
   STATE as a playbook would.
 - **orq-server:** the old commands (`show`, `set-state`, `clean`…) have no state without it
