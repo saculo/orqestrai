@@ -3,6 +3,7 @@
 // label one of the project's automation files names (`.orqestrai/automations/*.md` in its
 // checkout). Each issue not started yet becomes a task as `orq new` makes it (STATE, worktree,
 // session), with the automation's rendered request, and gets a comment with the task's id.
+// Like `orq new`, it keeps the tasks in ./.orq and starts the sessions in the folder it runs in.
 // Nothing reaches this machine from outside: no webhook, no open port, no orq-server.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -54,9 +55,9 @@ const projectOf = (repo: string) =>
     return project
   })
 
-/** The issues already started: `<url> <task id>` lines in <orq home>/watch/started. */
-const ledger = (orqHome: string) => {
-  const file = join(orqHome, "watch", "started")
+/** The issues already started: `<url> <task id>` lines in <orq root>/watch/started. */
+const ledger = (orqRoot: string) => {
+  const file = join(orqRoot, "watch", "started")
   return {
     has: (url: string) =>
       existsSync(file) &&
@@ -65,7 +66,7 @@ const ledger = (orqHome: string) => {
         .some((l) => l.split(" ")[0] === url),
     add: (url: string, id: string) =>
       Effect.sync(() => {
-        mkdirSync(join(orqHome, "watch"), { recursive: true })
+        mkdirSync(join(orqRoot, "watch"), { recursive: true })
         appendFileSync(file, `${url} ${id}\n`)
       }),
   }
@@ -85,8 +86,8 @@ const commented = (issue: Issue) =>
 /** Makes the issue a task, records it, tells the issue, opens the session. */
 const startIssue = (flags: Flags, repo: string, automation: Automation, issue: Issue) =>
   Effect.gen(function* () {
-    const { orqHome, homeRepo } = yield* OrqConfig
-    const started = ledger(orqHome)
+    const { orqRoot, cwd } = yield* OrqConfig
+    const started = ledger(orqRoot)
     if (started.has(issue.url)) return
     if (yield* commented(issue)) return yield* started.add(issue.url, "?")
     const project = yield* projectOf(repo)
@@ -100,7 +101,7 @@ const startIssue = (flags: Flags, repo: string, automation: Automation, issue: I
       Effect.catch((e) => Console.error(`orq watch: ${e.message}`)), // the task stands without its comment
     )
     const opened = { id: made.id, playbook: "feature", state: made.state, worktree: made.worktree }
-    yield* Console.log(yield* openSession(opened, homeRepo, yield* projectSpace(made.checkout)).pipe(Effect.provide(sessionLayer(choice))))
+    yield* Console.log(yield* openSession(opened, cwd, yield* projectSpace(made.checkout)).pipe(Effect.provide(sessionLayer(choice))))
   }).pipe(Effect.catch((e) => Console.error(`orq watch: ${repo}#${issue.number}: ${e.message}`))) // one issue never stops the watch
 
 const decodeIssues = (json: string) =>

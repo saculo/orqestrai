@@ -48,10 +48,10 @@ const aProject = (name: string) => {
 
 const watch = () => {
   const p = Bun.spawn([...ORQ, "watch"], {
+    cwd: join(dir, "homerepo"), // the folder orq watch runs in: tasks in its .orq, sessions start there
     env: {
       ...process.env,
       ORQ_CONFIG: join(dir, "config.toml"),
-      ORQ_HOME: join(dir, "orq"),
       ORQ_REX: join(dir, "rex"),
       ORQ_WATCH_INTERVAL: "0.3",
       FAKE_REX_DIR: dir,
@@ -96,10 +96,7 @@ beforeEach(() => {
   writeFileSync(join(dir, "bin", "gh"), FAKE_GH)
   for (const f of [join(dir, "rex"), join(dir, "bin", "gh")]) chmodSync(f, 0o755)
   rexSessions(dir, { app: [] })
-  writeFileSync(
-    join(dir, "config.toml"),
-    `home = "${join(dir, "homerepo")}"\nhost = "rex"\n\n[projects]\napp = "${app}"\n\n[github]\nrepos = { "acme/app" = "${app}" }\n`,
-  )
+  writeFileSync(join(dir, "config.toml"), `host = "rex"\n\n[projects]\napp = "${app}"\n\n[github]\nrepos = { "acme/app" = "${app}" }\n`)
 })
 
 afterEach(() => {
@@ -114,7 +111,7 @@ describe("orq watch", () => {
     const window = await eventually(() => windows()[0])
     const id = /^window new -s session:app (T-\d+) /.exec(window)?.[1] ?? ""
     expect(id).toMatch(/^T-\d+$/)
-    const state = readFileSync(join(dir, "orq", "tasks", id, "STATE"), "utf8")
+    const state = readFileSync(join(dir, "homerepo", ".orq", "tasks", id, "STATE"), "utf8")
     expect(state).toContain("project: app")
     expect(state).toContain("Fix acme/app#7: Fix thing 7")
     const comment = await eventually(() => lines("gh-log").find((l) => l.startsWith("issue comment")))
@@ -141,7 +138,7 @@ describe("orq watch", () => {
     const other = aProject("other")
     writeFileSync(
       join(dir, "config.toml"),
-      `home = "${join(dir, "homerepo")}"\nhost = "rex"\n\n[projects]\napp = "${app}"\n\n[github]\nrepos = { "acme/zzz" = "${other}", "acme/app" = "${app}" }\n`,
+      `host = "rex"\n\n[projects]\napp = "${app}"\n\n[github]\nrepos = { "acme/zzz" = "${other}", "acme/app" = "${app}" }\n`,
     )
     issues("acme/zzz", 1)
     issues("acme/app", 2)

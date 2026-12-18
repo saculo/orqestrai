@@ -203,7 +203,7 @@ becomes a task as `orq new` makes it: in the `[projects]` entry whose checkout `
 names (else the project named like the repo), with the automation's rendered request, and the
 host and agent `orq new` would choose (`--host`, `--agent`, or the settings). orq comments
 `orqestrai started the task T-NNNN.` on the issue; an issue with that comment, or listed in
-`<ORQ_HOME>/watch/started`, is never started again. Nothing reaches the machine from outside: no
+`.orq/watch/started`, is never started again. Nothing reaches the machine from outside: no
 webhook, no open port, no Actions job. `gh` needs Issues read and write.
 
 ```toml
@@ -211,8 +211,9 @@ webhook, no open port, no Actions job. `gh` needs Issues read and write.
 repos = { "me/my-app" = "~/Projects/my-app" }
 ```
 
-Run it as a service, e.g. a systemd user unit with `ExecStart=%h/.local/bin/orq watch --host rex`
-and `Restart=always`. The label is the review: label only issues you have read.
+Like `orq new`, it keeps the tasks in `./.orq` and starts the sessions in the folder it runs in:
+run it where you run `orq new`, e.g. a systemd user unit with `WorkingDirectory=%h/Projects/home`,
+`ExecStart=%h/.local/bin/orq watch --host rex` and `Restart=always`. The label is the review: label only issues you have read.
 
 ### GitHub trigger (optional)
 

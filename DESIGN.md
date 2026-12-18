@@ -582,7 +582,7 @@ sessions' machine directly, and `orq-server` runs no command (ADR-0002).
 4. Nothing starts these backlog tasks since T-0017. `orq watch` (`packages/cli/src/watch.ts`)
    replaces the stream: it polls GitHub with `gh` for open issues carrying an automation's label in
    the `[github] repos`, makes each a task as `orq new` does, and comments the task's id on the
-   issue (that comment and `<ORQ_HOME>/watch/started` keep it from starting twice).
+   issue (that comment and `.orq/watch/started` keep it from starting twice).
 
 Every label trigger starts its task. There is no second gate: the label is the review, and
 anyone who can add the label can start a task (§6). `orq init` does not write the workflow;
