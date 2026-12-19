@@ -42,6 +42,18 @@ const settings = Config.all({
       ),
     ),
   ),
+  /** GitHub repo -> its checkout (the settings file's [github] repos); `orq watch` starts a triggered issue's task in it */
+  githubRepos: Config.String("ORQ_GITHUB_REPOS").pipe(
+    Config.withDefault(""),
+    Config.map((spec) =>
+      Object.fromEntries(
+        spec
+          .split(",")
+          .map((pair): [string, string] => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)])
+          .filter(([repo, dir]) => repo && dir),
+      ),
+    ),
+  ),
   /** hc's own socket, when set it wins over the one handed over from the terminal orq runs in */
   hcSocket: Config.String("HC_SOCKET").pipe(Config.withDefault("")),
   /** the socket of the herdr-core terminal orq runs in; a session in a sandbox gets it as HC_SOCKET */

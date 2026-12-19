@@ -55,17 +55,20 @@ export const parseAutomation = (file: string, text: string): Automation => {
 export const render = (template: string, values: Placeholders): string =>
   template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: keyof Placeholders) => values[name])
 
-/** The automation for `label` in a checkout: the first file by name that names it. Every file must be good. */
-export const findAutomation = (project: string, label: string) =>
+/** The automations of a checkout, by file name; none when it has no automations folder. Every file must be good. */
+export const automationsOf = (project: string) =>
   Effect.try({
-    try: () => {
+    try: (): ReadonlyArray<Automation> => {
       const dir = join(project, ".orqestrai", "automations")
-      if (!existsSync(dir)) return undefined
+      if (!existsSync(dir)) return []
       const files = readdirSync(dir)
         .filter((f) => f.endsWith(".md"))
         .sort()
-      const all = files.map((f) => parseAutomation(join(".orqestrai", "automations", f), readFileSync(join(dir, f), "utf8")))
-      return all.find((a) => a.labels.includes(label))
+      return files.map((f) => parseAutomation(join(".orqestrai", "automations", f), readFileSync(join(dir, f), "utf8")))
     },
     catch: (e) => (e instanceof OrqError ? e : new OrqError({ message: String(e) })),
   })
+
+/** The automation for `label` in a checkout: the first file by name that names it. Every file must be good. */
+export const findAutomation = (project: string, label: string) =>
+  automationsOf(project).pipe(Effect.map((all) => all.find((a) => a.labels.includes(label))))
