@@ -28,6 +28,7 @@ import { status } from "./status.ts"
 import { templates } from "./templates.ts"
 import { trigger } from "./trigger.ts"
 import { VERSION } from "./version.ts"
+import { watch } from "./watch.ts"
 import { withState } from "./with-state.ts"
 
 /** The plugin's guard hook and skills start `orq` by name. Without it on PATH they do not run. */
@@ -176,7 +177,7 @@ const createArtifact = Command.make("create-artifact", { id, name: Argument.Lite
 
 const orq = Command.make("orq").pipe(
   Command.withDescription("orqestrai mechanics. The workflow is in the skills."),
-  Command.withSubcommands([init, create, resume, statusCmd, ls, show, setState, setRequest, createArtifact, cleanTask, trigger]),
+  Command.withSubcommands([init, create, resume, statusCmd, ls, show, setState, setRequest, createArtifact, cleanTask, trigger, watch]),
 )
 
 /** The Harness adapter the `agent` setting names. */

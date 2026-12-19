@@ -19,9 +19,10 @@
   worktree and session at once. A started task is never started again; it is resumed.
 - **Automation**: a file `.orqestrai/automations/<name>.md` in a project: front matter
   (`provider`, `event`, `labels`) says when it fires, the body is the request template.
-- **Trigger**: an outside event that adds a backlog task, now a label on a GitHub issue
-  (`orq trigger github`, in a GitHub Actions job). Since T-0017 nothing starts it
-  (`orq watch` is removed); T-0018 removes the trigger.
+- **Trigger**: an outside event that adds a backlog task on orq-server, a label on a GitHub issue
+  (`orq trigger github`, in a GitHub Actions job). Since T-0017 nothing starts it; T-0018 removes it.
+- **Watch**: `orq watch` polls GitHub for open issues with an automation's label in the
+  `[github] repos` and makes each a task as `orq new` does; it comments the task's id on the issue.
 - **Task repo**: a task's `repo` field. For a GitHub task that has not started it is the GitHub
   name (`owner/name`, the only form the trigger accepts); `orq start` replaces it with the
   checkout's path from `[github] repos`. Code that runs git or reads files there must first
