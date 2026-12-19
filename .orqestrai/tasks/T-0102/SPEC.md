@@ -15,6 +15,7 @@ risk: medium
 - Q19 The review-comments skill is a separate task in orq-skills, not this one.
 - Q20 Seams: `orq watch` against a fake GitHub API and fake rex; `orq send` with fake hc/rex; `orq status <id> --json`.
 - Q21 SPEC approved.
+- Q22 V4 becomes manual: the user checks a real paste at the PR (verify round 1 could not reach hc or a Claude login).
 
 ## Acceptance criteria
 - **AC1** `orq watch` signs in as the GitHub App from the App id and key file in its
@@ -194,7 +195,7 @@ already come from `orq new`'s claim.
 | V1 | AC1-AC3 | cli | e2e | Run `orq watch` against a fake GitHub with a test App key; add a labelled issue; see one task, one window, one bot comment; restart with no key and see the error | e2e test |
 | V2 | AC4-AC9 | cli | e2e | Against the fake GitHub, post each command as a collaborator, a reader and a bot; see the tasks, sends and replies; restart watch and see no repeats | e2e test |
 | V3 | AC5, AC7 | cli | e2e | `orq send` to a stopped and to a merged task with the fake hc and fake rex; see resume then send, or the refusal | e2e test |
-| V4 | AC5 | cli | driven | In a real hc terminal and a real Rex window running Claude Code, `orq send` a line while it works and while it is idle; see the line arrive as the next message. A fake cannot show how Claude Code takes a paste | transcript, screen capture (`hc read`) |
+| V4 | AC5 | cli | manual | (Q22: manual, the agents have no live hc core or Claude login) In a real hc terminal and a real Rex window running Claude Code, `orq send` a line while it works and while it is idle; see the line arrive as the next message. A fake cannot show how Claude Code takes a paste | transcript, screen capture (`hc read`) |
 | V5 | AC10 | docs | manual | The user follows the README on the machine: App, key, orqd unit, sudoers, `@orqestrai status` on a real PR. Needs the real key and root, which no agent has | the user, at the PR |
 
 ## Risk
