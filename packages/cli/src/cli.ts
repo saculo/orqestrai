@@ -151,8 +151,12 @@ const ls = Command.make("ls", {}, () =>
 
 const statusCmd = Command.make(
   "status",
-  { html: Flag.Boolean("html").pipe(Flag.withDefault(false), Flag.withDescription("write .orq/status.html and print its path")) },
-  ({ html }) => status(html),
+  {
+    id: Argument.String("id").pipe(Argument.withDescription("one task, e.g. T-0001"), Argument.optional),
+    html: Flag.Boolean("html").pipe(Flag.withDefault(false), Flag.withDescription("write .orq/status.html and print its path")),
+    json: Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("one task as JSON (needs an id)")),
+  },
+  ({ id, html, json }) => status(html, Option.getOrUndefined(id), json),
 ).pipe(Command.withDescription("the tasks: one row each, what waits on you first; live on a terminal (q quits)"))
 
 const cleanTask = Command.make("clean", { id }, ({ id }) =>
