@@ -25,7 +25,9 @@ const HEADERS = { accept: "application/vnd.github+json", "x-github-api-version":
 /** The App's JWT: issued 60 s in the past (clock drift), valid 9 minutes. */
 export const signJwt = (appId: string, key: string, now = Date.now()): string => {
   const iat = Math.floor(now / 1000) - 60
-  const body = `${b64(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64(JSON.stringify({ iat, exp: iat + 600 - 60, iss: appId }))}`
+  const header = b64(JSON.stringify({ alg: "RS256", typ: "JWT" }))
+  const claims = b64(JSON.stringify({ iat, exp: iat + 600 - 60, iss: appId }))
+  const body = `${header}.${claims}`
   return `${body}.${b64(createSign("RSA-SHA256").update(body).sign(key))}`
 }
 
