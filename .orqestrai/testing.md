@@ -19,6 +19,10 @@
   with `host = "rex"` in the settings. It logs args to `$FAKE_REX_DIR/log`, prints
   `ls.json` for `ls --json`, and exits with the number in `<subcommand>-exit`.
   `ORQ_REX=orq-test-no-rex` means rex is not installed.
+- **GitHub (`orq watch`):** `ORQ_GITHUB_API` points orq at `startFakeGitHub` (`test/fake-github.ts`),
+  with a test RSA key in `[github] app_key` and `[watch] orq` set to the test's `ORQ`
+  (`test/watch-commands.test.ts`). Reuse it: T-0102's verifier did not know it and wrote a
+  second fake in `test/watch-bot.test.ts`.
 - **Claude's config:** `test/orq.ts` sets `CLAUDE_CONFIG_DIR` to a fresh temp dir, so no test
   touches the real `~/.claude.json`; `test/herdr.test.ts` gives each test its own
   `CLAUDE_CONFIG_DIR` and asserts the trust entries there.

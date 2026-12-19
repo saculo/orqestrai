@@ -1,6 +1,6 @@
 ---
 name: verify-cli
-description: How to drive the `orq` CLI for a check (`orq new`, `orq resume`, `orq status`, `orq status --html`) in full isolation, with a temp current directory and a fake hc or rex. Use when writing e2e tests or checking the CLI by hand.
+description: How to drive the `orq` CLI for a check (`orq new`, `orq resume`, `orq status`, `orq status --html`, `orq send`, `orq watch` against a fake GitHub) in full isolation, with a temp current directory and a fake hc or rex. Use when writing e2e tests or checking the CLI by hand.
 ---
 
 # Verify the orq CLI
@@ -132,6 +132,39 @@ chmod +x "$T/rex"
   `$FAKE_REX_DIR/<subcommand>-stderr`.
 - **rex not installed:** `ORQ_REX=orq-test-no-rex`.
 
+## 4c. `orq watch` against a fake GitHub
+
+`orq watch` is a long-running process. It talks to GitHub as an App, and runs each task
+action (`new`, `send`, `status`) as `<[watch] orq> <action> …`.
+
+- **Fake GitHub:** use `startFakeGitHub(publicKey, appId)` from `test/fake-github.ts`. Do not
+  write a new one. It is a local HTTP server: it checks the App's JWT, gives an installation
+  token, answers `304` on a matching ETag, and logs every request (`calls`). Set up a repo with
+  `repo("own/repo")` (automations, issues, items, permissions) and add a user's comment with
+  `say(...)`.
+- **Env:** `ORQ_GITHUB_API=<fake url>`, `ORQ_WATCH_INTERVAL=1` (seconds; the default is 15).
+- **Key:** make a test RSA key pair with `generateKeyPairSync("rsa", …)` (pkcs8 PEM), write
+  the private key to a file, and give the public key to the fake.
+- **Settings:**
+  ```toml
+  [projects]
+  proj = "/tmp/orq-v-XXXX/proj"
+  [github]
+  app_id = 123
+  app_key = "/tmp/orq-v-XXXX/app.pem"
+  repos = { "own/repo" = "proj" }   # a repo maps to a project name, not a path
+  [watch]
+  orq = "<ORQ.join(" ")>"           # the test's orq, so task actions run from source
+  ```
+- **Run:** `Bun.spawn([...ORQ, "watch"], { cwd: T, env })`, poll the fake's `calls`, the
+  fake hc / rex log and `$T/.orq/tasks` until a deadline, and kill it in `afterEach`. Watch
+  keeps its own state in `$T/.orq/watch/`; keep it for a restart check.
+- **Sends:** `orq send` calls `hc send …` or `rex send …` then `rex send-key enter`. A fake hc
+  needs a `send)` case to fail a send.
+- **A real paste** into a live Claude Code session cannot be checked here: the verifier's shell
+  cannot reach the real hc core socket, and has no Claude login. That check is manual, for the
+  user at the PR.
+
 ## 5. E2E tests
 
 Put them in a file under `test/` named in domain words, like the behavior it covers (for
@@ -145,8 +178,9 @@ several `orq` processes can pass bun's 5000 ms. Before calling a test red, run
 `bun test --timeout 60000 <file>`; only what fails then is real. Give a slow test its own
 timeout as a third argument.
 
-Your test file is part of the quality gate: run `bunx biome ci <file>` before you call it done
-(no non-null assertions `!`; narrow with a check instead).
+Your test file is part of the quality gate: run `bunx biome ci <file>` and `bun run check`
+(types) before you call it done (no non-null assertions `!`; narrow a possibly-undefined value
+with a check instead).
 
 ## 6. Checks by hand
 
