@@ -25,5 +25,7 @@ export class SessionHost extends Context.Service<
     readonly open: (session: SessionToOpen) => Effect.Effect<string, OrqError | SpaceNotOpen>
     /** Ends the task's session and removes its terminal, if it has one. */
     readonly close: (id: string) => Effect.Effect<string, OrqError>
+    /** Types the text into the task's session and submits it (Enter). */
+    readonly send: (id: string, text: string) => Effect.Effect<void, OrqError>
   }
 >()("orq/SessionHost") {}

@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { OrqConfig } from "@orqestrai/core/config/config.ts"
 import { OrqError } from "@orqestrai/core/tasks/domain.ts"
 import { parseState } from "@orqestrai/core/tasks/state.ts"
-import { statusRows, type TaskEntry } from "@orqestrai/core/tasks/status.ts"
+import { type Row, statusRows, type TaskEntry } from "@orqestrai/core/tasks/status.ts"
 import { statusHtml, statusText } from "@orqestrai/core/tasks/status-view.ts"
 import { Clock, Console, Effect } from "effect"
 
@@ -86,9 +86,24 @@ const live = Effect.acquireUseRelease(
     }),
 )
 
-/** `orq status`: the HTML page when `html`, the live table on a terminal, else the table once. */
-export const status = (html: boolean) =>
+/** One task's row, at any age; an unknown id is an error. */
+const one = (id: string) =>
   Effect.gen(function* () {
+    const { orqRoot } = yield* OrqConfig
+    const entry = (yield* entries(orqRoot)).find((e) => e.id === id)
+    const row: Row | undefined = entry && statusRows([entry], entry.since)[0] // since = now: never hidden as old
+    if (!row) return yield* Effect.fail(new OrqError({ message: `no task ${id}` }))
+    return row
+  })
+
+/** `orq status`: the HTML page when `html`, one task when `id` (as JSON when `json`), the live table on a terminal, else the table once. */
+export const status = (html: boolean, id?: string, json = false) =>
+  Effect.gen(function* () {
+    if (json && id === undefined) return yield* Effect.fail(new OrqError({ message: "--json needs a task id" }))
+    if (id !== undefined) {
+      const row = yield* one(id)
+      return yield* Console.log(json ? JSON.stringify(row) : statusText([row]))
+    }
     if (html) return yield* Console.log(yield* writeHtml)
     if (process.stdout.isTTY && process.stdin.isTTY) return yield* live
     yield* Console.log(statusText(yield* rows))

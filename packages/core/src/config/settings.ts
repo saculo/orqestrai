@@ -21,7 +21,7 @@ const CHOICES: Record<string, { name: string; values: string[] }> = {
   agent: { name: "ORQ_AGENT", values: ["claude", "agy"] },
   host: { name: "ORQ_SESSION_HOST", values: ["herdr", "rex"] },
 }
-const TABLES = ["add_dirs", "github", "projects"]
+const TABLES = ["add_dirs", "github", "projects", "watch"]
 
 const path = (v: unknown, key: string) => {
   if (typeof v !== "string") throw new Error(`${key} must be a string`)
@@ -44,6 +44,34 @@ const only = (t: Settings, allowed: string[], where: string) => {
   for (const k of Object.keys(t)) if (!allowed.includes(k)) throw new Error(`unknown key ${where}${k}`)
 }
 
+/** [github]: the repos with their projects, the App's id and the path of its key. */
+const githubEnv = (github: Settings): Record<string, string> => {
+  only(github, ["repos", "app_id", "app_key"], "github.")
+  const env: Record<string, string> = {}
+  // each repo and the project its tasks belong to
+  if (github.repos !== undefined)
+    env.ORQ_GITHUB_REPOS = Object.entries(table(github.repos, "github.repos"))
+      .map(([repo, project]) => {
+        if (typeof project !== "string") throw new Error(`github.repos.${repo} must be a project name`)
+        return `${repo}=${project}`
+      })
+      .join(",")
+  if (github.app_id !== undefined) {
+    if (typeof github.app_id !== "number" || !Number.isInteger(github.app_id)) throw new Error("github.app_id must be a number")
+    env.ORQ_GITHUB_APP_ID = String(github.app_id)
+  }
+  if (github.app_key !== undefined) env.ORQ_GITHUB_APP_KEY = path(github.app_key, "github.app_key")
+  return env
+}
+
+/** [watch]: the command watch runs task actions through. */
+const watchEnv = (watch: Settings): Record<string, string> => {
+  only(watch, ["orq"], "watch.")
+  if (watch.orq === undefined) return {}
+  if (typeof watch.orq !== "string") throw new Error("watch.orq must be a string")
+  return { ORQ_WATCH_ORQ: watch.orq }
+}
+
 /** The variables a parsed settings file gives, with `~/` expanded in paths. */
 export const settingsEnv = (s: Settings): Record<string, string> => {
   only(s, [...Object.keys(KEYS), ...Object.keys(CHOICES), ...TABLES], "")
@@ -54,15 +82,8 @@ export const settingsEnv = (s: Settings): Record<string, string> => {
     if (!Array.isArray(s.add_dirs)) throw new Error("add_dirs must be a list of paths")
     env.ORQ_ADD_DIRS = s.add_dirs.map((d) => path(d, "add_dirs")).join(":")
   }
-  if (s.github !== undefined) {
-    const github = table(s.github, "github")
-    only(github, ["repos"], "github.")
-    // each repo and the checkout where its tasks start
-    if (github.repos !== undefined)
-      env.ORQ_GITHUB_REPOS = Object.entries(table(github.repos, "github.repos"))
-        .map(([repo, dir]) => `${repo}=${path(dir, `github.repos.${repo}`)}`)
-        .join(",")
-  }
+  if (s.github !== undefined) Object.assign(env, githubEnv(table(s.github, "github")))
+  if (s.watch !== undefined) Object.assign(env, watchEnv(table(s.watch, "watch")))
   // each project and its checkout
   if (s.projects !== undefined)
     env.ORQ_PROJECTS = Object.entries(table(s.projects, "projects"))

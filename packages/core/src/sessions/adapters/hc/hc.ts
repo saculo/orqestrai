@@ -139,12 +139,20 @@ const close = (id: string) =>
     return `${terminalName(id)}: session ended`
   })
 
+/** Pastes the text into the task's terminal; hc presses Enter itself. */
+const send = (id: string, text: string) =>
+  Effect.gen(function* () {
+    const out = yield* hc(["send", terminalName(id), text])
+    if (out.code === NOT_FOUND) return yield* new OrqError({ message: "no herdr-core (hc): the message is not sent" })
+    if (out.code !== 0) return yield* hcError(`cannot send to ${terminalName(id)}`, out)
+  })
+
 /** The hc adapter. Needs OrqConfig and the process spawner; the effects keep them from the layer's build. */
 export const HcSessionHost = Layer.effect(
   SessionHost,
   Effect.gen(function* () {
     const context = yield* Effect.context<OrqConfig | ChildProcessSpawner.ChildProcessSpawner>()
     const provide = <A, E>(e: Effect.Effect<A, E, OrqConfig | ChildProcessSpawner.ChildProcessSpawner>) => Effect.provideContext(e, context)
-    return { open: (session) => provide(open(session)), close: (id) => provide(close(id)) }
+    return { open: (session) => provide(open(session)), close: (id) => provide(close(id)), send: (id, text) => provide(send(id, text)) }
   }),
 )

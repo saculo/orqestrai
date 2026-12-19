@@ -4,7 +4,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { OrqError } from "@orqestrai/core/tasks/domain.ts"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
+import type { GitHub } from "./github.ts"
 
 export type Automation = { file: string; labels: ReadonlyArray<string>; template: string }
 /** What a template can name. */
@@ -72,3 +73,37 @@ export const automationsOf = (project: string) =>
 /** The automation for `label` in a checkout: the first file by name that names it. Every file must be good. */
 export const findAutomation = (project: string, label: string) =>
   automationsOf(project).pipe(Effect.map((all) => all.find((a) => a.labels.includes(label))))
+
+/** What a repo's automations folder gave at its last ETag, so a 304 can answer. */
+export type AutomationsSeen = { etag: string | undefined; automations: ReadonlyArray<Automation> }
+
+const Entries = Schema.Array(Schema.Struct({ name: Schema.String }))
+const FileContent = Schema.Struct({ content: Schema.String })
+
+/** The automations of a repo on GitHub: `.orqestrai/automations/*.md` on its default branch; none when it has no such folder.
+ * `seen` keeps the last answer: the folder is asked with its ETag, and a 304 gives the same automations. */
+export const automationsOnGitHub = (github: GitHub, repo: string, seen: Map<string, AutomationsSeen>) =>
+  Effect.gen(function* () {
+    const dir = `/repos/${repo}/contents/.orqestrai/automations`
+    const before = seen.get(repo)
+    const listed = yield* github.get(repo, dir, Entries, before?.etag)
+    if (listed.unchanged) return before?.automations ?? []
+    const names = (listed.json ?? [])
+      .map((e) => e.name)
+      .filter((n) => n.endsWith(".md"))
+      .sort()
+    const automations: Automation[] = []
+    for (const name of names) {
+      const file = yield* github.get(repo, `${dir}/${name}`, FileContent)
+      const content = file.unchanged ? "" : (file.json?.content ?? "")
+      const text = Buffer.from(content, "base64").toString("utf8")
+      automations.push(
+        yield* Effect.try({
+          try: () => parseAutomation(`${repo}:${name}`, text),
+          catch: (e) => (e instanceof OrqError ? e : new OrqError({ message: String(e) })),
+        }),
+      )
+    }
+    seen.set(repo, { etag: listed.etag, automations })
+    return automations
+  })

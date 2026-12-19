@@ -20,3 +20,9 @@ export const closeSession = (id: string) =>
   Effect.gen(function* () {
     return yield* (yield* SessionHost).close(id)
   })
+
+/** Types the text into the task's session and submits it. */
+export const sendToSession = (id: string, text: string) =>
+  Effect.gen(function* () {
+    return yield* (yield* SessionHost).send(id, text)
+  })

@@ -23,6 +23,7 @@ import { install } from "./init.ts"
 import { newTask } from "./new.ts"
 import { syncMerged } from "./pr.ts"
 import { resumeTask } from "./resume.ts"
+import { sendTask } from "./send.ts"
 import { choose, sessionFlags, sessionLayer } from "./session-choice.ts"
 import { status } from "./status.ts"
 import { templates } from "./templates.ts"
@@ -91,6 +92,12 @@ const resume = Command.make("resume", { id, ...sessionFlags }, ({ id, host, agen
   ),
 )
 
+const send = Command.make("send", { id, text: Argument.String("text") }, ({ id, text }) => sendTask(id, text)).pipe(
+  Command.withDescription(
+    "type a message into the task's session and press Enter; the session is started first if it is not running; nothing is sent for a MERGED or DROPPED task; no orq-server",
+  ),
+)
+
 const setState = Command.make(
   "set-state",
   {
@@ -151,8 +158,12 @@ const ls = Command.make("ls", {}, () =>
 
 const statusCmd = Command.make(
   "status",
-  { html: Flag.Boolean("html").pipe(Flag.withDefault(false), Flag.withDescription("write .orq/status.html and print its path")) },
-  ({ html }) => status(html),
+  {
+    id: Argument.String("id").pipe(Argument.withDescription("one task, e.g. T-0001"), Argument.optional),
+    html: Flag.Boolean("html").pipe(Flag.withDefault(false), Flag.withDescription("write .orq/status.html and print its path")),
+    json: Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("one task as JSON (needs an id)")),
+  },
+  ({ id, html, json }) => status(html, Option.getOrUndefined(id), json),
 ).pipe(Command.withDescription("the tasks: one row each, what waits on you first; live on a terminal (q quits)"))
 
 const cleanTask = Command.make("clean", { id }, ({ id }) =>
@@ -177,7 +188,21 @@ const createArtifact = Command.make("create-artifact", { id, name: Argument.Lite
 
 const orq = Command.make("orq").pipe(
   Command.withDescription("orqestrai mechanics. The workflow is in the skills."),
-  Command.withSubcommands([init, create, resume, statusCmd, ls, show, setState, setRequest, createArtifact, cleanTask, trigger, watch]),
+  Command.withSubcommands([
+    init,
+    create,
+    resume,
+    send,
+    statusCmd,
+    ls,
+    show,
+    setState,
+    setRequest,
+    createArtifact,
+    cleanTask,
+    trigger,
+    watch,
+  ]),
 )
 
 /** The Harness adapter the `agent` setting names. */

@@ -135,4 +135,38 @@ describe("orq status", () => {
     expect(html).not.toContain("<script>alert")
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt; &amp; more")
   })
+  test("B15: <id> --json gives one task's step, status and note, also a MERGED task older than 3 days", () => {
+    const ids = theB9Tasks()
+    const old = JSON.parse(orq("status", ids[4] as string, "--json").out)
+    expect(old).toMatchObject({ id: "T-0104", project: "p", playbook: "feature", step: "ship", status: "MERGED", note: "" })
+    const waiting = orq("status", ids[2] as string, "--json")
+    expect(waiting.code).toBe(0)
+    expect(JSON.parse(waiting.out)).toMatchObject({ id: "T-0102", step: "spec", status: "WAITING FOR ME", note: "ok to merge?" })
+  })
+
+  test("B15: an unknown id exits non-zero, with --json or without", () => {
+    aTask("one")
+    for (const args of [
+      ["status", "T-0999", "--json"],
+      ["status", "T-0999"],
+    ]) {
+      const r = orq(...args)
+      expect(r.code).not.toBe(0)
+      expect(r.err).toContain("T-0999")
+    }
+  })
+
+  test("<id> without --json prints that task's row once, even an old MERGED one", () => {
+    const ids = theB9Tasks()
+    const r = orq("status", ids[4] as string)
+    expect(r.code).toBe(0)
+    expect(order(r.out)).toEqual(["T-0104"])
+  })
+
+  test("--json without an id is refused", () => {
+    aTask("one")
+    const r = orq("status", "--json")
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain("--json")
+  })
 })

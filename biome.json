@@ -83,7 +83,12 @@
       }
     },
     {
-      "includes": ["packages/core/src/tasks/client.ts", "packages/cli/src/trigger.ts", "packages/server/src/dashboard/serverApi.ts"],
+      "includes": [
+        "packages/core/src/tasks/client.ts",
+        "packages/cli/src/trigger.ts",
+        "packages/cli/src/github.ts",
+        "packages/server/src/dashboard/serverApi.ts"
+      ],
       "linter": {
         "rules": {
           "style": {

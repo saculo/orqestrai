@@ -21,11 +21,14 @@
   (`provider`, `event`, `labels`) says when it fires, the body is the request template.
 - **Trigger**: an outside event that adds a backlog task on orq-server, a label on a GitHub issue
   (`orq trigger github`, in a GitHub Actions job). Since T-0017 nothing starts it; T-0018 removes it.
-- **Watch**: `orq watch` polls GitHub for open issues with an automation's label in the
-  `[github] repos` and makes each a task as `orq new` does; it comments the task's id on the issue.
+- **Watch**: `orq watch`, run as the OS user `orqd`. It acts as the GitHub App "orqestrai": it makes
+  a task of each open issue with an automation's label, and answers Bot commands. It runs every
+  task action as the task user through `[watch] orq`.
+- **Bot command**: a comment that starts with `@orqestrai`, from a user with write access: `start`
+  (an issue's task), `status`, or text for a task's session (on its PR).
 - **Task repo**: a task's `repo` field. For a GitHub task that has not started it is the GitHub
   name (`owner/name`, the only form the trigger accepts); `orq start` replaces it with the
-  checkout's path from `[github] repos`. Code that runs git or reads files there must first
+  checkout's path. Code that runs git or reads files there must first
   check that it is a path (`orq clean` of a never-started task).
 - **Harness**: the program that runs a task session and its agent (Claude Code, or agy when
   the `agent` setting says so; pi later). orq starts it and pre-trusts the folder orq runs in for it.

@@ -475,7 +475,12 @@ data     = "~/.orqestrai"               # worktrees, archive, the SQLite file (o
 hc       = "hc"                         # the herdr-core command, which keeps the task sessions
 
 [github]
-repos    = { "me/my-app" = "~/Projects/my-app" }  # a repo and the checkout where orq watch starts its tasks
+repos    = { "me/my-app" = "my-app" }  # a repo and the project name (of [projects]) where orq watch starts its tasks
+app_id   = 6300115                      # the GitHub App orq watch acts as
+app_key  = "/home/orqd/orqestrai.pem"   # its private key, owned by orqd
+
+[watch]
+orq      = "sudo -u orq -D /home/orq/Projects/home /home/orq/.local/bin/orq"  # runs orq as the task user (default: orq)
 ```
 
 orq keeps no list of projects. `orq new` adds the task for the repo it runs in, so it
@@ -485,7 +490,7 @@ example a home directory whose `CLAUDE.md` lists your projects).
 - **Secrets are never in this file**, so sessions can read the config.
 - An environment variable `ORQ_<KEY>` overrides a key, for tests and containers
   (`ORQ_SERVER`, `ORQ_SANDBOX`, `ORQ_DATA`, …; `[github]` is
-  `ORQ_GITHUB_REPOS=me/app=/path,…`). `packages/core/src/config/settings.ts` reads the file into these variables at start, and the rest of orq
+  `ORQ_GITHUB_REPOS=me/app=project,…`, `ORQ_GITHUB_APP_ID`, `ORQ_GITHUB_APP_KEY`, `ORQ_WATCH_ORQ`, `ORQ_GITHUB_API`). `packages/core/src/config/settings.ts` reads the file into these variables at start, and the rest of orq
   reads only variables (`config/` is the only reader of `process.env`, plus `orq guard`'s entry). A key orq does not know is an error, so a typo is not ignored.
 - What belongs to a project is in the project: `.orqestrai/config.toml` (base branch),
   written by `orq init`, and the `## Checks` of its `AGENTS.md` files.
@@ -515,7 +520,9 @@ Skills and agents are named `orq:<name>` (`/orq:task`); the folder name is the n
 | `orq show <id>`            | one task, its links and its last events                     |
 | `orq create-artifact <id> <NAME>` | a task file from `templates/`                        |
 | `orq trigger github`       | in a GitHub Actions job: adds the task for a labeled issue (GitHub trigger, below) |
-| `orq watch`                | on the sessions' machine: starts the tasks the triggers add (below) |
+| `orq watch`                | as the GitHub App, run as `orqd`: starts tasks from labels and answers bot commands (Watch, below) |
+| `orq send <id> "<text>"`   | types the text into the task's session and presses Enter; resumes the session first if it is not running; refuses MERGED and DROPPED tasks (hc `send`; Rex `send` + `send-key enter`) |
+| `orq status <id> [--json]` | one task, at any age; an unknown id exits non-zero; `--json` needs an id |
 | `orq ls`                   | lists tasks and status; reads merged PRs from `gh`          |
 | `orq clean <id>`           | ends a merged or dropped task's session, removes its worktree and branch |
 
@@ -579,14 +586,44 @@ sessions' machine directly, and `orq-server` runs no command (ADR-0002).
    The Tailscale policy lets `tag:orq-ci` reach only this port.
 3. **Start stream.** `GET /starts` on the main listeners is an SSE stream of the GitHub
    tasks that wait to be started.
-4. Nothing starts these backlog tasks since T-0017. `orq watch` (`packages/cli/src/watch.ts`)
-   replaces the stream: it polls GitHub with `gh` for open issues carrying an automation's label in
-   the `[github] repos`, makes each a task as `orq new` does, and comments the task's id on the
-   issue (that comment and `.orq/watch/started` keep it from starting twice).
+4. Nothing starts these backlog tasks since T-0017. `orq watch` replaces the stream (Watch, below).
 
 Every label trigger starts its task. There is no second gate: the label is the review, and
 anyone who can add the label can start a task (§6). `orq init` does not write the workflow;
 the project writes the caller, the automation file and the secrets by hand (README).
+
+### Watch
+
+`orq watch` is the GitHub App "orqestrai" (App ID 6300115), posting as `orqestrai[bot]`. It
+looks every 15 s (`ORQ_WATCH_INTERVAL`) with conditional requests (ETag). There is no webhook;
+a webhook through Tailscale Funnel is a later option.
+
+- **Label.** An open issue with an automation's label starts its task once, and the bot
+  comments `orqestrai started the task T-NNNN.` It reads the automation files from the repo on
+  GitHub (default branch), not from a checkout.
+- **Bot commands.** Only comments that start with `@orqestrai`, only from users with write
+  access (admin, maintain, write); bots and others get no reply.
+  - `@orqestrai start [text]` on an issue starts its task (the first automation's template, or
+    a plain title, body and URL one; the text is added). If the issue has a task, the reply
+    gives its id and status.
+  - `@orqestrai <text>` on a task's PR (conversation or inline review comment) sends the
+    text, its author and the PR link into the task's session (`orq send`), resuming it first.
+    The bot replies `sent to T-NNNN's session`. Watch sends nothing else; the session reads
+    the PR's comments itself with its own `gh`.
+  - `@orqestrai status` on a task's PR or an issue with a task replies with step, status and note.
+  - Errors are replies: MERGED or DROPPED task, failed send or resume (with the reason), no
+    task here (points to `@orqestrai start`).
+- Each command is handled once, also across restarts. On its first run watch starts from now.
+  A PR's task is found by its branch `orq/T-NNNN-...`.
+- **Security split** (ADR 0007). Watch runs as the OS user `orqd` (no login shell), which owns
+  the key file (mode 0600) and watch's state in `./.orq/watch/`. Every task action (new, send,
+  status) runs as the task user through `[watch] orq`, allowed by one sudoers line. Sessions run
+  as the task user and cannot read the key. Watch removes `ORQ_GITHUB_APP_KEY`, `GH_TOKEN` and
+  `GITHUB_TOKEN` from the child's environment. Sessions keep the user's own `gh` login; they
+  never get an App token.
+- **App permissions:** Issues read and write, Pull requests read and write, Contents read,
+  Metadata read; installed on each watched repo; no webhook. README has the setup steps (App,
+  key, settings, sudoers line, unit).
 
 ### Files in a project
 

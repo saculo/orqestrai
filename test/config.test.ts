@@ -122,9 +122,19 @@ describe("settingsEnv", () => {
     expect(() => settingsEnv({ slack: { user: "U1" } })).toThrow("unknown key slack")
   })
 
-  test("maps [github] repos to the checkout where their tasks start", () => {
-    const env = settingsEnv({ github: { repos: { "me/app": "/p/app", "me/lib": "/p/lib" } } })
-    expect(env).toEqual({ ORQ_GITHUB_REPOS: "me/app=/p/app,me/lib=/p/lib" })
+  test("maps [github] repos to the project name their tasks belong to", () => {
+    const env = settingsEnv({ github: { repos: { "me/app": "app", "me/lib": "lib" } } })
+    expect(env).toEqual({ ORQ_GITHUB_REPOS: "me/app=app,me/lib=lib" })
+  })
+
+  test("maps the App id and key of [github] and the task command of [watch], expanding ~/ in the key path", () => {
+    const env = settingsEnv({ github: { app_id: 42, app_key: "~/keys/app.pem" }, watch: { orq: "sudo -u orq orq" } })
+    expect(env).toEqual({ ORQ_GITHUB_APP_ID: "42", ORQ_GITHUB_APP_KEY: join(homedir(), "keys/app.pem"), ORQ_WATCH_ORQ: "sudo -u orq orq" })
+  })
+
+  test("[github] app_id must be a whole number, [watch] knows only orq", () => {
+    expect(() => settingsEnv({ github: { app_id: "x" } })).toThrow("github.app_id must be a number")
+    expect(() => settingsEnv({ watch: { interval: 5 } })).toThrow("unknown key watch.interval")
   })
 
   test("[github] user is an unknown key", () => {

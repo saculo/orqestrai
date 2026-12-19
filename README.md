@@ -50,7 +50,7 @@ host     = "herdr"                      # the session host when nothing else dec
 meal-prep = "~/Projects/meal-prep"      # name → checkout; orq new --project meal-prep
 
 [github]
-repos = { "me/my-app" = "~/Projects/my-app" } # repo → its checkout
+repos = { "me/my-app" = "my-app" }      # repo → project name (see GitHub issues and commands)
 ```
 
 Other keys: `model` (the task session's, default `opus`), `data` (worktrees, archive and
@@ -193,27 +193,83 @@ root). The session installs the browser itself (`npx @e2e-dev/web install chromi
 sandbox, allow Playwright's download hosts: `cdn.playwright.dev`,
 `playwright.download.prss.microsoft.com` and `storage.googleapis.com`.
 
-### GitHub issues (optional)
+### GitHub issues and commands (optional)
 
-`orq watch`, on the sessions' machine, outside the sandbox, turns labelled issues into tasks.
-Every 60 s (`ORQ_WATCH_INTERVAL`) it asks GitHub, with the machine's `gh` login, for the open
-issues of each repo in `[github] repos` that carry a label one of the project's automation files
-names (`.orqestrai/automations/*.md` in its checkout, step 5 below). Each issue not started yet
-becomes a task as `orq new` makes it: in the `[projects]` entry whose checkout `[github] repos`
-names (else the project named like the repo), with the automation's rendered request, and the
-host and agent `orq new` would choose (`--host`, `--agent`, or the settings). orq comments
-`orqestrai started the task T-NNNN.` on the issue; an issue with that comment, or listed in
-`.orq/watch/started`, is never started again. Nothing reaches the machine from outside: no
-webhook, no open port, no Actions job. `gh` needs Issues read and write.
+`orq watch` acts as the GitHub App "orqestrai" and posts as `orqestrai[bot]`. Run it as the
+OS user `orqd`, so that no task session can read the App key. Nothing reaches the machine from
+outside: no webhook, no open port, no Actions job. Every 15 s (`ORQ_WATCH_INTERVAL`) it asks
+GitHub for news, with conditional requests (ETag).
+
+**Label.** An open issue with a label that one of the project's automation files names starts
+its task once. orq reads the automation files (`.orqestrai/automations/*.md`) from the repo on
+GitHub (default branch), not from a checkout. The bot comments `orqestrai started the task T-NNNN.`
+
+**Commands.** Watch reads only comments that start with `@orqestrai`, from users with write
+access (admin, maintain, write). Bots and other users get no reply.
+
+| Comment | Where | Does |
+|---|---|---|
+| `@orqestrai start [text]` | an issue | starts its task (the first automation's template, else the title, body and URL; your text is added). If the issue has a task: replies with its id and status |
+| `@orqestrai <text>` | a task's PR (conversation or inline review comment) | sends the text, its author and the PR link to the task's session (`orq send`); resumes a stopped session first; replies `sent to T-NNNN's session` |
+| `@orqestrai status` | a task's PR, or an issue with a task | replies with step, status and note |
+
+Watch sends nothing else to the session: the other review comments (yours, CodeRabbit's) stay on
+the PR. Usual flow: you and CodeRabbit comment, then you write `@orqestrai review comments`, and
+the session reads the PR's comments with its own `gh`. Errors are replies: the task is MERGED or
+DROPPED, send or resume failed (with the reason), or there is no task here (use `@orqestrai start`
+on an issue). Each command is handled once, also after a restart. On its first run, watch starts
+from now. A PR's task is found by its branch `orq/T-NNNN-...`.
+
+**1. Create the App.** On GitHub: Settings, Developer settings, GitHub Apps, New. Uncheck
+Webhook "Active". Permissions: Issues read and write, Pull requests read and write, Contents
+read, Metadata read. Install it on each watched repo. Generate a private key, and put it where
+only `orqd` reads it:
+
+```sh
+sudo install -o orqd -g orqd -m 600 orqestrai.pem /home/orqd/orqestrai.pem
+```
+
+**2. Settings** of the user that runs watch, `/home/orqd/.config/orqestrai/config.toml`:
 
 ```toml
 [github]
-repos = { "me/my-app" = "~/Projects/my-app" }
+app_id  = 6300115
+app_key = "/home/orqd/orqestrai.pem"
+repos   = { "me/my-app" = "my-app" }   # repo -> project name in the task user's [projects]
+
+[watch]
+orq = "sudo -u orq -D /home/orq/Projects/home /home/orq/.local/bin/orq"  # default: orq
 ```
 
-Like `orq new`, it keeps the tasks in `./.orq` and starts the sessions in the folder it runs in:
-run it where you run `orq new`, e.g. a systemd user unit with `WorkingDirectory=%h/Projects/home`,
-`ExecStart=%h/.local/bin/orq watch --host rex` and `Restart=always`. The label is the review: label only issues you have read.
+Env: `ORQ_GITHUB_APP_ID`, `ORQ_GITHUB_APP_KEY`, `ORQ_WATCH_ORQ`, `ORQ_GITHUB_API` (default
+`https://api.github.com`). A missing or unreadable key, or a bad App id, stops watch at start
+with a message that names the setting.
+
+**3. The sudoers line**, so `orqd` runs orq as the task user and nothing else (sudo 1.9.3 or
+newer for `-D`):
+
+```
+orqd ALL=(orq) NOPASSWD: /home/orq/.local/bin/orq
+Defaults:orqd runcwd=/home/orq/Projects/home
+```
+
+**4. The unit**, `/etc/systemd/system/orqd.service`:
+
+```ini
+[Service]
+User=orqd
+WorkingDirectory=/home/orqd
+ExecStart=/usr/local/bin/orq watch --host rex
+Restart=always
+```
+
+`orqd` has no login shell. It must reach `orq` (here `/usr/local/bin/orq`). Watch keeps its own
+state in `./.orq/watch/` of its working folder. Every task action (`orq new`, `orq send`,
+`orq status`) runs as the task user through `[watch] orq`, and watch removes
+`ORQ_GITHUB_APP_KEY`, `GH_TOKEN` and `GITHUB_TOKEN` from the child's environment. Task files,
+worktrees and sessions keep one owner, the task user. Sessions keep your own `gh` login for push,
+PR and replies; they never get an App token. See ADR 0007. The machine setup itself lives in the
+dotfiles repo. The label is the review: label only issues you have read.
 
 ### GitHub trigger (optional)
 
