@@ -18,7 +18,7 @@ round: 2
 ### Checks (verifier)
 | Check | Claim | Verdict | Evidence |
 |-------|-------|---------|----------|
-| V1 | AC1-AC3 | VERIFIED | `test/watch-bot.test.ts`: one task, one window, bot comment with the installation token, conditional GETs; missing/bad key names `app_key`, rejected App id names `app_id`. `evidence/V1-V3-bun-test.txt` |
+| V1 | AC1-AC3 | VERIFIED | `test/watch-bot.test.ts`: one task, one window, bot comment with the installation token, conditional GETs; missing/bad key names `app_key`, rejected App id names `app_id`. |
 | V2 | AC4-AC9 | VERIFIED | `test/watch-bot.test.ts`: readers, bots, non-prefixed and pre-start comments ignored; start with free text, second start, status on issue and PR, PR and inline sends, foreign PR, failed send, MERGED, restart with no repeats |
 | V3 | AC5, AC7 | VERIFIED | `test/send-to-session.test.ts`: resume then send (hc, rex), failed send, MERGED refused, `status <id> --json` |
 | V4 | AC5 | INCONCLUSIVE | not run: `hc ls` cannot reach the real core socket from the verifier's shell, and a real Claude Code session needs the user's login, which the isolated config lacks |
