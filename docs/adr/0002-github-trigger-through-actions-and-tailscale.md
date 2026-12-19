@@ -1,6 +1,6 @@
 # 2. The GitHub trigger goes through Actions and Tailscale; the server pushes starts to `orq watch`
 
-**Status:** accepted (T-0003)
+**Status:** superseded by ADR 0007 (`orq watch` polls GitHub). Accepted in T-0003.
 
 ## Context
 A label on a GitHub issue should add a task and start it. The sessions' machine and

@@ -198,7 +198,7 @@ sandbox, allow Playwright's download hosts: `cdn.playwright.dev`,
 `orq watch`, on the sessions' machine, outside the sandbox, turns labelled issues into tasks.
 Every 60 s (`ORQ_WATCH_INTERVAL`) it asks GitHub, with the machine's `gh` login, for the open
 issues of each repo in `[github] repos` that carry a label one of the project's automation files
-names (`.orqestrai/automations/*.md` in its checkout, step 5 below). Each issue not started yet
+names (`.orqestrai/automations/*.md` in its checkout, below). Each issue not started yet
 becomes a task as `orq new` makes it: in the `[projects]` entry whose checkout `[github] repos`
 names (else the project named like the repo), with the automation's rendered request, and the
 host and agent `orq new` would choose (`--host`, `--agent`, or the settings). orq comments
@@ -215,90 +215,9 @@ Like `orq new`, it keeps the tasks in `./.orq` and starts the sessions in the fo
 run it where you run `orq new`, e.g. a systemd user unit with `WorkingDirectory=%h/Projects/home`,
 `ExecStart=%h/.local/bin/orq watch --host rex` and `Restart=always`. The label is the review: label only issues you have read.
 
-### GitHub trigger (optional)
+#### The automation file
 
-A label on a GitHub issue can add a task and start it. The server never runs a command and
-nothing from GitHub reaches your machines directly:
-
-```
-issue labeled → Actions job → Tailscale → orq-server's trigger port → /starts stream
-```
-
-Nothing starts the tasks this trigger adds any more; use `orq watch` (GitHub issues, above).
-
-**Who can start a task.** Every label trigger starts its task, and anyone who can add the
-label can start one. The label is the review. The issue's text becomes the agent's request,
-so label only issues you have read, and keep the right to label to people you trust.
-
-**1. The server.** Give orq-server a trigger port of its own and a token in its environment.
-The port serves only `POST /github/issues`, with that bearer token:
-
-```bash
-export ORQ_TRIGGER_TOKEN=$(openssl rand -hex 32)
-orq-server --socket ~/.orqestrai/orq.sock --port 7400 --trigger-port 7401
-```
-
-Put the token only in the server's environment and in the repo's secrets.
-
-**2. Tailscale.** The Actions job joins your tailnet as `tag:orq-ci` and reaches only the
-trigger port. In the tailnet policy file (the server's machine has its own tag, here
-`tag:orq-server`):
-
-```json
-{
-  "tagOwners": {
-    "tag:orq-ci": ["autogroup:admin"],
-    "tag:orq-server": ["autogroup:admin"]
-  },
-  "grants": [
-    { "src": ["tag:orq-ci"], "dst": ["tag:orq-server"], "ip": ["tcp:7401"] }
-  ]
-}
-```
-
-Then create an OAuth client (Settings, OAuth clients) with the scope `auth_keys` (write)
-and the tag `tag:orq-ci`. Its nodes are ephemeral.
-
-**3. The repo's secrets and variables.**
-
-```bash
-gh secret set TS_OAUTH_CLIENT_ID --repo me/my-app
-gh secret set TS_OAUTH_SECRET --repo me/my-app
-gh secret set ORQ_TRIGGER_TOKEN --repo me/my-app      # the same token as the server's
-gh variable set ORQ_TRIGGER_URL --repo me/my-app --body "http://orq-server:7401"
-```
-
-**4. The caller**, `.github/workflows/orq.yml` in the project. It uses the reusable workflow
-of this repository, pinned to a release tag; `orq-version` is the npm version of `orqestrai`
-it runs (pin it too):
-
-```yaml
-name: orq
-on:
-  issues:
-    types: [labeled]
-permissions: {}
-jobs:
-  orq:
-    if: github.event.label.name == 'orq'      # optional: skips the runs of other labels
-    permissions:
-      contents: read
-      issues: write                           # the comment with the task id
-    uses: saculo/orqestrai/.github/workflows/issue-labeled.yml@v0.11.0
-    with:
-      orq-version: 0.11.0
-      trigger-url: ${{ vars.ORQ_TRIGGER_URL }}
-    secrets:
-      TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-      TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
-      ORQ_TRIGGER_TOKEN: ${{ secrets.ORQ_TRIGGER_TOKEN }}
-```
-
-Never use `pull_request_target` for it. The job runs `orq trigger github` from npm in a
-checkout of the default branch, and comments the task id on the issue with the job's own
-`GITHUB_TOKEN`.
-
-**5. An automation file**, `.orqestrai/automations/<name>.md` in the project (committed to
+Each project names its labels in `.orqestrai/automations/<name>.md` (committed to
 the default branch). The front matter says when it fires; the body is the request. The
 placeholders are `{{title}}`, `{{body}}`, `{{url}}`, `{{number}}` and `{{repo}}`:
 
@@ -315,17 +234,17 @@ Fix GitHub issue {{repo}}#{{number}}: {{title}}
 Issue: {{url}}
 ```
 
-A label that no automation names does nothing. A bad file fails the job with its name and the
-reason. The first file by name that names the label is used.
+A label that no automation names does nothing. `orq watch` reports a bad file with its name and the reason. The first file by name that names the label is used.
 
-A task from an issue that was already added is not added twice: the job prints
-`<id> already there` and adds no comment.
-
+The Actions trigger that came before `orq watch` (a reusable workflow, orq-server's trigger
+port) is superseded (ADR 0007); `orq trigger github` and `--trigger-port` are to be removed.
 
 ### Secret files (second lock)
 
-The guard hook blocks secret files only in task sessions. Deny rules in
-`~/.claude/settings.json` are enforced by Claude Code itself, in every session:
+The guard hook blocks secret files only in task sessions. Deny rules are enforced by Claude
+Code itself, in every session. In `~/.claude/settings.json` a session running as the same user
+could remove them; on a machine with an admin, put them in root's
+`/etc/claude-code/managed-settings.json` instead, which outranks every other setting:
 
 ```json
 {
