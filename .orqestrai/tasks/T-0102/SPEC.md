@@ -218,3 +218,9 @@ skill in orq-skills.
 - W2.1: an issue list's ETag is kept only when every issue in it started well, so a failed start is retried and not hidden behind a 304.
 - W2.1: the child `orq` reads its own settings file (the user's, on the machine), and watch strips `ORQ_GITHUB_APP_KEY`, `GH_TOKEN` and `GITHUB_TOKEN` from the child env, because the key path lives only in orqd's settings.
 - W2.1: `packages/cli/src/github.ts` is allowed the `fetch` global in biome.json, as `trigger.ts` is.
+- W3.1: `start` on a PR starts nothing; the reply says a task starts from an issue, because only an issue has a request to render.
+- W3.1: `@orqestrai <text>` on an issue that has a task replies with its status line, because only a PR's comments go to the session.
+- W3.1: a bare `@orqestrai` is ignored with no reply.
+- W3.1: a command whose handling fails is retried at the next look (the cursor waits) up to 3 looks, then gets "orqestrai could not handle this command: <reason>" and counts as handled, so one bad comment never blocks the later ones.
+- W3.1: the first-run cursor is "now" in whole seconds (GitHub's precision); a comment in that same second can count as new.
+- W3.1: shared code moved to `issue-task.ts` (ledger, the child `orq` runner, an issue's task) and `comment-feed.ts` (cursor files, comment lists), to avoid an import cycle and keep modules near 150 lines.
