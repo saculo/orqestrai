@@ -116,12 +116,28 @@ const close = (id: string) =>
     return `${id}: no session running`
   })
 
+/** Types the text into the task's window (found by its label, as close does), then presses Enter. */
+const send = (id: string, text: string) =>
+  Effect.gen(function* () {
+    for (const session of (yield* liveSessions("")) ?? []) {
+      const window = (yield* windowsOf(session.session_id, "")).find((w) => w.label === id)
+      if (window === undefined) continue
+      const where = ["-s", session.session_id, "-w", window.window_id]
+      const typed = yield* rex(["send", ...where, text])
+      if (typed.code !== 0) return yield* rexError(`cannot send to ${id}`, typed)
+      const entered = yield* rex(["send-key", ...where, "enter"])
+      if (entered.code !== 0) return yield* rexError(`cannot send to ${id}`, entered)
+      return
+    }
+    return yield* new OrqError({ message: `${id}: no session running in Rex; the message is not sent` })
+  })
+
 /** The Rex adapter. Needs OrqConfig and the process spawner; the effects keep them from the layer's build. */
 export const RexSessionHost = Layer.effect(
   SessionHost,
   Effect.gen(function* () {
     const context = yield* Effect.context<OrqConfig | ChildProcessSpawner.ChildProcessSpawner>()
     const provide = <A, E>(e: Effect.Effect<A, E, OrqConfig | ChildProcessSpawner.ChildProcessSpawner>) => Effect.provideContext(e, context)
-    return { open: (session) => provide(open(session)), close: (id) => provide(close(id)) }
+    return { open: (session) => provide(open(session)), close: (id) => provide(close(id)), send: (id, text) => provide(send(id, text)) }
   }),
 )

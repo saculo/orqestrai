@@ -23,6 +23,7 @@ import { install } from "./init.ts"
 import { newTask } from "./new.ts"
 import { syncMerged } from "./pr.ts"
 import { resumeTask } from "./resume.ts"
+import { sendTask } from "./send.ts"
 import { choose, sessionFlags, sessionLayer } from "./session-choice.ts"
 import { status } from "./status.ts"
 import { templates } from "./templates.ts"
@@ -88,6 +89,12 @@ const create = Command.make(
 const resume = Command.make("resume", { id, ...sessionFlags }, ({ id, host, agent }) => resumeTask(id, { host, agent })).pipe(
   Command.withDescription(
     "start the task's session again if it is not running, in the host and with the agent the task recorded (--host, --agent change them); no orq-server",
+  ),
+)
+
+const send = Command.make("send", { id, text: Argument.String("text") }, ({ id, text }) => sendTask(id, text)).pipe(
+  Command.withDescription(
+    "type a message into the task's session and press Enter; the session is started first if it is not running; nothing is sent for a MERGED or DROPPED task; no orq-server",
   ),
 )
 
@@ -181,7 +188,21 @@ const createArtifact = Command.make("create-artifact", { id, name: Argument.Lite
 
 const orq = Command.make("orq").pipe(
   Command.withDescription("orqestrai mechanics. The workflow is in the skills."),
-  Command.withSubcommands([init, create, resume, statusCmd, ls, show, setState, setRequest, createArtifact, cleanTask, trigger, watch]),
+  Command.withSubcommands([
+    init,
+    create,
+    resume,
+    send,
+    statusCmd,
+    ls,
+    show,
+    setState,
+    setRequest,
+    createArtifact,
+    cleanTask,
+    trigger,
+    watch,
+  ]),
 )
 
 /** The Harness adapter the `agent` setting names. */
