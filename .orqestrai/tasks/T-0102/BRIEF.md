@@ -29,12 +29,13 @@ with no reply.
   there is none), playbook `feature`, plus the free text. If the issue already has a task,
   the bot replies with its id and status and starts nothing.
 - `@orqestrai <text>` on a task's PR (a conversation comment or an inline review comment)
-  sends that text, as written, with its link, to the task's one session. A reply in an inline
-  thread also sends the comment it answers (e.g. CodeRabbit's), with file and line. A stopped
-  session is resumed first. The bot acknowledges ("sent to T-NNNN's session"). Each command
-  is sent on its own: no batching, no waiting. Comments without `@orqestrai` are never sent;
-  to have the session go over all review comments, the user says so (e.g.
-  `@orqestrai fix all review comments`) and the session reads them with its own `gh`.
+  sends that text, as written, with its author and the PR link, to the task's one session.
+  A stopped session is resumed first. The bot acknowledges ("sent to T-NNNN's session").
+  Watch reads and sends nothing else: review comments without `@orqestrai` (the user's,
+  CodeRabbit's) stay on the PR. The usual flow: the user and CodeRabbit comment, then the
+  user writes e.g. `@orqestrai review comments`, and a skill in the session reads all the
+  PR's comments with its own `gh`, fixes or declines each with a reply, and asks the user
+  only about unclear ones. That skill is a separate orq-skills task (Q19).
 - `@orqestrai status` on a task's PR or on an issue that has a task replies with the task's
   step, status and note.
 - Errors are replies: for a MERGED or DROPPED task, or a resume that fails, the bot says why
@@ -63,7 +64,8 @@ task session (a new message arrives); the machine owner (sets up the App key and
 - A webhook (through Tailscale Funnel): a later option.
 - The machine change itself (the orqd account, unit, key, permissions): done in dotfiles.
 - Task sessions acting as the App; they keep the user's `gh`.
-- Sending review comments that do not start with `@orqestrai`, and batching comments.
+- Sending review comments that do not start with `@orqestrai`, the thread a comment answers, and batching comments.
+- The skill that reads and answers all PR comments: a separate task in orq-skills (Q19).
 - Review summary bodies as commands.
 - Choosing a playbook in `@orqestrai start`.
 
@@ -80,18 +82,18 @@ task session (a new message arrives); the machine owner (sets up the App key and
 - Q8 `status`: works on a task's PR and on an issue that has a task.
 - Q9 Finished or unreachable task: for a MERGED or DROPPED task, or a failed resume, the bot replies with the reason; nothing is sent.
 - Q10 The session's own `gh`: sessions keep the user's `gh` login (push, PR, replies as the user); only `orq watch` acts as the App, so no App token is in a session.
-- Q11 Thread context: a `@orqestrai` reply in an inline thread also gives the session the comment it answers (e.g. CodeRabbit's), with file and line. It goes to the task's one existing session (resumed if stopped), never a new one.
+- Q11 (changed in plan by Q17) Thread context: a `@orqestrai` reply in an inline thread also gives the session the comment it answers (e.g. CodeRabbit's), with file and line. It goes to the task's one existing session (resumed if stopped), never a new one.
 - Q12 `start` on an issue that already has a task: the bot replies with that task's id and status; nothing new starts.
 - Q13 No task to send to (a PR that is not a task's, or `@orqestrai <text>` on an issue): the bot replies once that there is no task there and points to `@orqestrai start` on an issue.
-- Q14 Many comments: no batching. Each `@orqestrai` comment is sent on its own, as written. Comments without `@orqestrai` are never sent; the user asks the session to go over all review comments (e.g. `@orqestrai fix all review comments`) and it reads them with its own `gh`.
+- Q14 (changed in plan by Q17) Many comments: no batching. Each `@orqestrai` comment is sent on its own, as written. Comments without `@orqestrai` are never sent; the user asks the session to go over all review comments (e.g. `@orqestrai fix all review comments`) and it reads them with its own `gh`.
+
+- Plan Q17 (changes Q11 and Q14): watch sends only the `@orqestrai` comment's text, author and PR link, no thread context. The session's skill reads all PR comments itself and fixes, declines or asks per comment.
+- Plan Q18: keep the 15 s look, for `@orqestrai` comments only.
+- Plan Q19: the review-comments skill is a separate task in orq-skills.
 
 **Assumptions:**
 - `[github] repos` stays the allowlist of watched repos; the App is installed on each and has
   Issues and Pull requests read and write, and Metadata read.
 - "Collaborator" means the author has write access to the repo (owner, member or
   collaborator).
-- Pasting text into a busy Claude Code session queues it as the next message; plan checks
-  this for hc and Rex.
-- Running `orq watch` as `orqd` while sessions run as the user needs a design split (who
-  makes worktrees and starts sessions); plan settles it, with the rule that no task session
-  can read the key.
+- Pasting text into a busy Claude Code session queues it as the next message.
