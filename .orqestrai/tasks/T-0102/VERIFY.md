@@ -1,7 +1,7 @@
 ---
 id: T-0102
-status: failed
-round: 1
+status: passed
+round: 2
 ---
 
 # Verify: orq watch acts as the orqestrai GitHub App and takes commands from comments
@@ -40,6 +40,38 @@ Root causes:
 - review:R1:packages/cli/src/commands.ts:107
 - quality:types:test/watch-bot.test.ts:315
 - check:V4:no reachable hc core and no Claude login in the verifier's environment
+
+## Round 2
+
+### Quality gate
+| Command | Result | Evidence |
+|---------|--------|----------|
+| types (`bun run check`) | pass | `tsc --noEmit`, no errors (the e2e file's types fixed by the verifier) |
+| lint (`bunx biome ci .`) | pass | `Checked 121 files … No fixes applied.` |
+| tests (`bun test --timeout 60000`) | pass | `239 pass, 0 fail, 772 expect() calls`, 26 files, including the e2e files `test/watch-bot.test.ts` and `test/send-to-session.test.ts` |
+
+### Checks (verifier)
+| Check | Claim | Verdict | Evidence |
+|-------|-------|---------|----------|
+| V1 | AC1-AC3 | VERIFIED | the round 1 e2e test `test/watch-bot.test.ts` passes on the fixed code (full suite above) |
+| V2 | AC4-AC9 | VERIFIED | `test/watch-bot.test.ts` passes on the fixed code |
+| V3 | AC5, AC7 | VERIFIED | `test/send-to-session.test.ts` passes on the fixed code |
+| V4 | AC5 | manual (Q22) | the user, at the PR |
+| V5 | AC10 | manual | the user, at the PR |
+
+### Review (reviewer)
+**Hypotheses:** the fix still lets another error after the send retry it; the fix hides a reply AC7 needs; the new test passes without the fix. None confirmed.
+
+**Prior findings:** R1 fixed (`commands.ts:109`, test `test/watch-commands.test.ts:245-256`). R2 not fixed, non-blocking.
+
+| # | Axis | Finding | Confidence | Blocking | Where |
+|---|------|---------|------------|----------|-------|
+| R2 | Standards | (carried over) `Date` instead of Effect `Clock`; CODING_STANDARDS rule 11's `fetch` owner list does not name `github.ts` | 80 | no | `comment-feed.ts:45`, `github.ts:26,76`, `CODING_STANDARDS.md:79` |
+
+### Outcome
+passed
+
+Root causes: none
 
 ## For the PR body
 - R2: time is read with `Date` in `comment-feed.ts` and `github.ts`, not Effect `Clock`; CODING_STANDARDS rule 11's `fetch` owner list does not name `github.ts`.
