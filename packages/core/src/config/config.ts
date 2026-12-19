@@ -42,7 +42,7 @@ const settings = Config.all({
       ),
     ),
   ),
-  /** GitHub repo -> its checkout (the settings file's [github] repos); `orq watch` starts a triggered issue's task in it */
+  /** GitHub repo -> its project name (the settings file's [github] repos); `orq watch` starts a labelled issue's task in it */
   githubRepos: Config.String("ORQ_GITHUB_REPOS").pipe(
     Config.withDefault(""),
     Config.map((spec) =>
@@ -50,10 +50,25 @@ const settings = Config.all({
         spec
           .split(",")
           .map((pair): [string, string] => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)])
-          .filter(([repo, dir]) => repo && dir),
+          .filter(([repo, project]) => repo && project),
       ),
     ),
   ),
+  /** the GitHub App's id and the path of its private key (the settings file's [github] app_id, app_key); empty: not set */
+  githubAppId: Config.String("ORQ_GITHUB_APP_ID").pipe(Config.withDefault("")),
+  githubAppKey: Config.String("ORQ_GITHUB_APP_KEY").pipe(Config.withDefault("")),
+  /** GitHub's API; only a test changes it */
+  githubApi: Config.String("ORQ_GITHUB_API").pipe(Config.withDefault("https://api.github.com")),
+  /** the environment of a command `orq watch` runs: ours without the App key path and without a token */
+  taskEnv: Config.succeed(
+    Object.fromEntries(
+      Object.entries(process.env).filter(
+        (e): e is [string, string] => e[1] !== undefined && !["ORQ_GITHUB_APP_KEY", "GH_TOKEN", "GITHUB_TOKEN"].includes(e[0]),
+      ),
+    ),
+  ),
+  /** the command `orq watch` runs task actions through (the settings file's [watch] orq), split on whitespace */
+  watchOrq: Config.String("ORQ_WATCH_ORQ").pipe(Config.withDefault("orq")),
   /** hc's own socket, when set it wins over the one handed over from the terminal orq runs in */
   hcSocket: Config.String("HC_SOCKET").pipe(Config.withDefault("")),
   /** the socket of the herdr-core terminal orq runs in; a session in a sandbox gets it as HC_SOCKET */

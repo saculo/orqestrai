@@ -214,3 +214,7 @@ skill in orq-skills.
   session's `gh`.
 
 ## Impl notes
+- W2.1: ETags are kept in memory, only the ledger is on disk; after a restart the ledger and the "started" comment check stop a second task, because an ETag lost on restart costs one full GET only.
+- W2.1: an issue list's ETag is kept only when every issue in it started well, so a failed start is retried and not hidden behind a 304.
+- W2.1: the child `orq` reads its own settings file (the user's, on the machine), and watch strips `ORQ_GITHUB_APP_KEY`, `GH_TOKEN` and `GITHUB_TOKEN` from the child env, because the key path lives only in orqd's settings.
+- W2.1: `packages/cli/src/github.ts` is allowed the `fetch` global in biome.json, as `trigger.ts` is.
