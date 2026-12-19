@@ -66,7 +66,7 @@ triage ⇄ you ─⛩─▶ plan ⇄ you ─⛩─▶ impl ─▶ verify ─▶ 
 ```
 
 `⛩` = waits for you. `⇄ you` = iterative: the agent writes questions as plain text, you
-answer in the session (the Herdr app or `hc attach`).
+answer in the session (the Herdr app or `hc attach`; the Rex app).
 
 | Step   | Runs as                      | Model  | Reads                         | Writes                    |
 |--------|------------------------------|--------|-------------------------------|---------------------------|
@@ -405,21 +405,23 @@ state through it; it never opens the SQLite file. One setting says where the ser
   its URL.
 - **No server running**: a command that needs state fails with "no orq-server at <path>;
   start it: orq-server". `orq` never starts the server itself. `orq init`,
-  `orq create-artifact`, `orq guard` and `orq trigger github` need no server.
+  `orq create-artifact`, `orq guard` and `orq watch` need no server.
 
 The pieces:
 
-- **Task sessions**: Claude Code with the orqestrai plugin, one per task, in a
-  **herdr-core terminal** (`orq-t-0001`), in the task's own **git worktree**, inside the
-  sandbox command you choose (or none). It stays alive with nobody watching; you attach
-  with `hc attach` or the Herdr app (desktop or phone, over SSH) at any time. No
-  fleet-level agent in v1.
+- **Task sessions**: Claude Code (or agy) with the orqestrai plugin, one per task, in the
+  task's own **git worktree**, inside the sandbox command you choose (or none), in one of two
+  session hosts (ADR 0006): a **herdr-core terminal** (`orq-t-0001`; `hc attach` or the Herdr
+  app), or a **Rex window** labelled `T-0001` in the project's Rex session (the Rex app on
+  macOS and iOS, over SSH to the machine that runs it). It stays alive with nobody watching.
+  No fleet-level agent in v1.
 - **orq-server**: the state for every machine, over HTTP, and the dashboard. It
   only touches its database and never runs a command.
 - **The app under test**: started by the verifier, or deployed by something else (a
   preview). The project's `verify-<surface>` skill says which (§5).
 
-Required: Claude Code, Bun, git, `gh` (GitHub) and herdr-core (`hc`). A sandbox, a second
+Required: Claude Code, Bun, git, `gh` (GitHub) and a session host: herdr-core (`hc`) or Rex
+(`rex`). A sandbox, a second
 machine, containers, Kubernetes and CI are optional; orqestrai does not know about them.
 My own setup (servers, k3s, Argo CD, OpenBao, Tailscale, a home repo of shared skills)
 is my own repositories' business, not orqestrai's.
@@ -435,9 +437,9 @@ ports. Code rules are in `CODING_STANDARDS.md`.
 | Port | What it does | Adapter now | Where |
 |---|---|---|---|
 | TaskStore | orq-server's storage of tasks, events, links and files | SQLite | `tasks/store.ts`; `tasks/adapters/sqlite/` |
-| Harness | the session command, pre-trust and its removal; reads the guard hook's input | Claude Code | `sessions/harness.ts`; `sessions/adapters/claude-code/` |
+| Harness | the session command, pre-trust and its removal; reads the guard hook's input | Claude Code, agy | `sessions/harness.ts`; `sessions/adapters/claude-code/`, `sessions/adapters/agy/` |
 | Sandbox | wraps the session command | the `sandbox` setting's words (e.g. `fence --`) | `sessions/sandbox.ts`; `sessions/adapters/sandbox-prefix/` |
-| SessionHost | opens and closes a task's session | herdr-core (`hc`) | `sessions/host.ts`; `sessions/adapters/hc/` |
+| SessionHost | opens and closes a task's session | herdr-core (`hc`), Rex (`rex`) | `sessions/host.ts`; `sessions/adapters/hc/`, `sessions/adapters/rex/` |
 
 Other areas: `config/` (settings and environment) and `tasks/` (the task model, shared rules,
 the HTTP contract, the CLI's client). Only orq-server uses the TaskStore. Postgres or Neon
@@ -471,8 +473,14 @@ server   = "http://orq.example:7400"    # unset: the socket <data>/orq.sock
 sandbox  = "fence --"                   # a command prefix for task sessions; unset: none
 add_dirs = ["~/shared-skills"]          # more directories for every task session (--add-dir)
 model    = "opus"                       # the task session's model
+agent    = "claude"                     # the agent in task sessions: claude (default) or agy
+host     = "herdr"                      # the session host when nothing else decides: herdr (default) or rex
 data     = "~/.orqestrai"               # worktrees, archive, the SQLite file (orq-server's), the default socket
-hc       = "hc"                         # the herdr-core command, which keeps the task sessions
+hc       = "hc"                         # the herdr-core command
+rex      = "rex"                        # the rex command
+
+[projects]
+meal-prep = "~/Projects/meal-prep"      # name → checkout; orq new --project meal-prep
 
 [github]
 repos    = { "me/my-app" = "~/Projects/my-app" }  # a repo and the checkout where orq watch starts its tasks
@@ -483,6 +491,9 @@ works the same from inside a project as from anywhere that `cd`s there first (fo
 example a home directory whose `CLAUDE.md` lists your projects).
 
 - **Secrets are never in this file**, so sessions can read the config.
+- **The session host** of a task: `--host`, else the terminal `orq new` runs in (Herdr or
+  Rex), else `host`, else herdr. The task keeps it (ADR 0006), so `orq resume` reopens it
+  there.
 - An environment variable `ORQ_<KEY>` overrides a key, for tests and containers
   (`ORQ_SERVER`, `ORQ_SANDBOX`, `ORQ_DATA`, …; `[github]` is
   `ORQ_GITHUB_REPOS=me/app=/path,…`). `packages/core/src/config/settings.ts` reads the file into these variables at start, and the rest of orq
@@ -514,8 +525,8 @@ Skills and agents are named `orq:<name>` (`/orq:task`); the folder name is the n
 | `orq set-state <id> <step> <status> [--note <text>] [--playbook <name>]` | updates the task row, adds an event; a waiting note is the whole message |
 | `orq show <id>`            | one task, its links and its last events                     |
 | `orq create-artifact <id> <NAME>` | a task file from `templates/`                        |
-| `orq trigger github`       | in a GitHub Actions job: adds the task for a labeled issue (GitHub trigger, below) |
-| `orq watch`                | on the sessions' machine: starts the tasks the triggers add (below) |
+| `orq watch [--host <h>]`   | on the sessions' machine: polls GitHub for labelled issues and starts a task for each (GitHub trigger, below) |
+| `orq trigger github`       | deprecated, to be removed: the old Actions trigger (ADR 0002, superseded by ADR 0007) |
 | `orq ls`                   | lists tasks and status; reads merged PRs from `gh`          |
 | `orq clean <id>`           | ends a merged or dropped task's session, removes its worktree and branch |
 
@@ -525,9 +536,7 @@ address or both, and the dashboard at `/`. With no `--socket` and no `--port` it
 `<data>/orq.sock`. The CLI always uses the API's generated client
 (`packages/core/src/tasks/client.ts`); `server` (a socket path or a URL) says where, and
 defaults to that socket. The server runs outside any sandbox, so the state is never
-writable from inside one: sessions only talk to the socket. `orq watch` fails with the
-same "no orq-server" message when its first connect finds no server; after that it
-reopens a dropped stream. Over TCP the server does not
+writable from inside one: sessions only talk to the socket. Over TCP the server does not
 authenticate callers: put it where only your machines reach it.
 
 Skills and agents reach orq only through the CLI, over Bash. There is no MCP server: one way
@@ -540,7 +549,11 @@ in keeps the commands, the guard and the tests the same for every caller.
   does this for open and close.
 - orq starts sessions with no parent terminal (`--outlive-parent`, no `HC_TERMINAL_ID`), so
   a session started from another one outlives it. You answer a session by typing in it
-  (the Herdr app, or `hc attach orq-t-0001`).
+  (the Herdr app, or `hc attach orq-t-0001`; on Rex, the task's window in the Rex app).
+- **Rex:** the task is a window labelled `T-NNNN` in the project's Rex session (`session` in
+  `.orqestrai/config.toml`, else the repository's name), created if missing, not focused.
+  `orq resume` reopens it, `orq clean` closes it. An unreachable Rex server stops orq with the
+  command to run by hand; the task and its worktree stay.
 - **Git and GitHub:** the session itself pushes its branch and opens the PR with `gh`
   (see Security).
 - **Project space:** a task session starts only in the project's Herdr space: `herdr_session`
@@ -561,32 +574,30 @@ in keeps the commands, the guard and the tests the same for every caller.
 
 ### GitHub trigger
 
-Optional. A label on a GitHub issue adds a task and starts it. Nothing from GitHub reaches the
-sessions' machine directly, and `orq-server` runs no command (ADR-0002).
+Optional. A label on a GitHub issue adds a task and starts it (ADR 0007). Nothing from GitHub
+reaches the sessions' machine: no webhook, no open port, no Actions job, and `orq-server` runs
+no command.
 
-1. **Actions job.** The reusable workflow `.github/workflows/issue-labeled.yml`, called by
-   the project on `issues: labeled`, runs on a GitHub-hosted runner. It joins the tailnet with
-   `tailscale/github-action` (OAuth client, ephemeral node, `tag:orq-ci`) and runs
-   `orq trigger github` from npm at a pinned version (`packages/cli/src/trigger.ts`). That
-   command finds the **automation** (`.orqestrai/automations/<name>.md`, `packages/cli/src/automations.ts`)
-   whose `labels` name the label, fills its body with the issue's title, text, URL, number and
-   repo, and posts it to the server's trigger port. Then the job comments the task id on the
-   issue with its own `GITHUB_TOKEN`.
-2. **Trigger port.** `orq-server --trigger-port <n>` serves only `POST /github/issues`, with
-   the bearer token `ORQ_TRIGGER_TOKEN` (the server refuses to start with the port and no
-   token). It adds a **backlog task** (source `github`, the issue linked as its origin) and
-   answers with its id; an issue that already has a task gets that task's id (`already there`).
-   The Tailscale policy lets `tag:orq-ci` reach only this port.
-3. **Start stream.** `GET /starts` on the main listeners is an SSE stream of the GitHub
-   tasks that wait to be started.
-4. Nothing starts these backlog tasks since T-0017. `orq watch` (`packages/cli/src/watch.ts`)
-   replaces the stream: it polls GitHub with `gh` for open issues carrying an automation's label in
-   the `[github] repos`, makes each a task as `orq new` does, and comments the task's id on the
-   issue (that comment and `.orq/watch/started` keep it from starting twice).
+- **`orq watch`** (`packages/cli/src/watch.ts`) runs on the sessions' machine, outside the
+  sandbox, e.g. as a systemd user unit. Every 60 s (`ORQ_WATCH_INTERVAL`) it asks GitHub, with
+  the machine's `gh` login, for the open issues of each repo in `[github] repos` that carry a
+  label one of the project's **automations** names (`.orqestrai/automations/<name>.md` in its
+  checkout, `packages/cli/src/automations.ts`).
+- Each issue not started yet becomes a task as `orq new` makes it: the automation's body,
+  filled with the issue's title, text, URL, number and repo, is the request; the host and agent
+  are those `orq new` would choose (`--host`, `--agent`, the settings). Like `orq new`, it keeps
+  the tasks in `./.orq` and starts the sessions in the folder it runs in.
+- It comments `orqestrai started the task T-NNNN.` on the issue. That comment and
+  `.orq/watch/started` keep an issue from starting twice.
+- `gh` needs Issues read and write on those repos; nothing else.
 
 Every label trigger starts its task. There is no second gate: the label is the review, and
-anyone who can add the label can start a task (§6). `orq init` does not write the workflow;
-the project writes the caller, the automation file and the secrets by hand (README).
+anyone who can add the label can start a task (§6). `orq init` does not write the automation;
+the project commits it (README).
+
+The Actions path before it (a reusable workflow, a trigger port on orq-server, the `/starts`
+stream; ADR 0002) is superseded: its workflow is gone, and `orq trigger github`, the trigger
+port and `/starts` are to be removed.
 
 ### Files in a project
 
@@ -632,8 +643,8 @@ stays plain TS (no `bun:*` imports), because pi loads extensions under Node.
   `cli`, `github`, and `slack` for tasks from the Slack bridge orq once had) are checked by the database too.
   - Several machines share one state through `orq-server`, the only process that opens the
     file.
-  - `orq guard`, `orq init`, `orq create-artifact` and `orq trigger github` need no
-    server, so they never touch it.
+  - `orq guard`, `orq init`, `orq create-artifact` and `orq watch` need no server, so
+    they never touch it.
   - The schema is **migrations**: numbered files in `packages/core/src/tasks/adapters/sqlite/migrations/`, run in order and
     recorded. A merged migration is frozen; a change is a new file.
   - Tests use a fresh file per test. No containers.
@@ -714,11 +725,9 @@ agents get actions (orq's commands), never credentials.
   - keeps `orq` and the sandbox's own config read-only, so a session cannot change them.
 - **`orq-server`** holds the state and runs no command, so a session cannot make it run its
   code.
-- **GitHub trigger** (§4). The trigger port is separate from the API and the dashboard, serves
-  one route and needs a bearer token (`ORQ_TRIGGER_TOKEN`, only in the server's environment and
-  the repo's secrets). The Tailscale policy lets only `tag:orq-ci` reach it. The workflow pins
-  its actions by SHA, has `contents: read` and `issues: write`, passes issue text only through
-  files and environment variables (never into a script) and is never run on `pull_request_target`.
+- **GitHub trigger** (§4). `orq watch` calls GitHub with the machine's `gh` login (read
+  issues, write one comment); nothing from GitHub can reach the machine or `orq-server`. The issue's text goes only into the
+  task's request, never into a command.
   **Anyone who can add the label can start a task**, and the issue's text becomes the agent's
   request. The label is the review: give it only to people you trust, and read the issue first.
   The task session's sandbox and the guard hook still apply.
@@ -790,6 +799,8 @@ Settled 2026-11-02:
   agent steps on the subscription (`claudeCode`), the replay cache committed, screenshots
   in the PR, videos out of git (§3.4, §5).
 - No needs-info / ready-for-human outcomes: triage goes deep enough instead.
+- Changed 2026-12-19: Rex is a second session host, beside herdr-core (§4, ADR 0006); the
+  GitHub trigger is `orq watch` polling GitHub, not an Actions job (§4, §6, ADR 0007).
 
 Open:
 
