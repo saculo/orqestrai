@@ -54,7 +54,7 @@ esac
     join(T, "rex"),
     `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_REX_DIR/rexlog"
-case "$1" in ls) echo '{"sessions":[{"label":"p","windows":[]}]}' ;; esac
+case "$1" in ls) echo '{"sessions":[{"session_id":"session:p","label":"p"}]}' ;; esac
 `,
   )
   chmodSync(join(T, "hc"), 0o755)

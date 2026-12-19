@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { FAKE_REX, rexSessions } from "./fake-rex"
 import { ORQ } from "./orq"
 
 const dirs: string[] = []
@@ -11,7 +12,7 @@ afterEach(() => {
 
 const git = (cwd: string, ...a: string[]) => Bun.spawnSync(["git", "-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...a])
 
-const setup = (lsJson?: string) => {
+const setup = (sessions?: Record<string, ReadonlyArray<string>>) => {
   const T = mkdtempSync(join(tmpdir(), "orq-v-"))
   dirs.push(T)
   Bun.spawnSync(["git", "init", "-q", "--bare", "-b", "main", `${T}/origin.git`])
@@ -21,18 +22,10 @@ const setup = (lsJson?: string) => {
   git(`${T}/p`, "push", "-q", "origin", "main")
   mkdirSync(`${T}/userhome`)
   writeFileSync(`${T}/config.toml`, `host = "rex"\n[projects]\np = "${T}/p"\n`)
-  writeFileSync(
-    `${T}/rex`,
-    `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$FAKE_REX_DIR/log"
-case "$1" in
-  ls) cat "$FAKE_REX_DIR/ls.json" 2>/dev/null || echo '{"sessions":[]}' ;;
-esac
-`,
-  )
+  writeFileSync(`${T}/rex`, FAKE_REX)
   chmodSync(`${T}/rex`, 0o755)
   mkdirSync(`${T}/run`) // the folder orq runs in
-  if (lsJson) writeFileSync(`${T}/ls.json`, lsJson)
+  if (sessions) rexSessions(T, sessions)
   const run = (...args: string[]) => {
     const r = Bun.spawnSync([...ORQ, ...args], {
       cwd: `${T}/run`,
@@ -53,14 +46,14 @@ esac
 
 describe("rex host", () => {
   test("AC1: orq new opens a window labelled with the task id in the project's Rex session", async () => {
-    const { T, run, log } = setup('{"sessions":[{"label":"p","windows":[]}]}')
+    const { T, run, log } = setup({ p: [] })
     const r = run("new", "--project", "p", "--playbook", "feature", "add a thing")
     expect(r.code).toBe(0)
     expect(r.out).toContain("T-0100")
     const lines = log().trim().split("\n")
     const win = lines.find((l) => l.startsWith("window new"))
     expect(win).toBeDefined()
-    expect(win).toMatch(/^window new -s p T-0100 --cwd \S+ --focus=false -- /)
+    expect(win).toMatch(/^window new -s session:p T-0100 --cwd \S+ --focus=false -- /)
     expect(win).toContain("ORQ_TASK=")
     expect(win).toContain("ORQ_STATE=")
     expect(win).toContain("claude")
@@ -70,7 +63,7 @@ describe("rex host", () => {
   }, 60000)
 
   test("AC3: a task whose window is already in the session gets no second window", async () => {
-    const { run, log } = setup('{"sessions":[{"label":"p","windows":[{"label":"T-0100"}]}]}')
+    const { run, log } = setup({ p: ["T-0100"] })
     const r = run("new", "--project", "p", "--playbook", "feature", "add a thing")
     expect(r.code).toBe(0)
     expect(log()).not.toContain("window new")

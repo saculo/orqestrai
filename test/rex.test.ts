@@ -6,23 +6,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Subprocess } from "bun"
+import { FAKE_REX, rexSessions } from "./fake-rex.ts"
 import { ORQ } from "./orq.ts"
 import { startServer } from "./server.ts"
-
-const FAKE_REX = `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$FAKE_REX_DIR/log"
-case "$1" in
-  ls) sub=ls ;;
-  window) sub=window ;;
-  *) sub=new ;;
-esac
-if [ -f "$FAKE_REX_DIR/$sub-fail" ]; then
-  code=$(head -n 1 "$FAKE_REX_DIR/$sub-fail")
-  tail -n +2 "$FAKE_REX_DIR/$sub-fail" >&2
-  exit "$code"
-fi
-if [ "$sub" = ls ]; then cat "$FAKE_REX_DIR/sessions.json" 2>/dev/null || echo '{"sessions":[]}'; fi
-`
 
 const FAKE_HC = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_HC_DIR/hc-log"
@@ -65,7 +51,7 @@ const orq = (args: string[], extra: Record<string, string> = {}) => {
 const orqNew = (extra: Record<string, string> = {}) => orq(["new", "--project", "p", "--playbook", "feature", "Add search"], extra)
 
 const calls = () => (existsSync(join(dir, "log")) ? readFileSync(join(dir, "log"), "utf8").trim().split("\n") : [])
-/** What the fake rex does for a subcommand (ls, window, new): exit `code`, print `stderr`. */
+/** What the fake rex does for a subcommand (ls, new, window-ls, window-new, window-close): exit `code`, print `stderr`. */
 const rexFails = (sub: string, code: number, stderr = "") => writeFileSync(join(dir, `${sub}-fail`), `${code}\n${stderr}\n`)
 
 const idOf = (out: string) => /^(T-\d+)/.exec(out)?.[1] ?? ""
@@ -128,7 +114,7 @@ describe("the task session of orq new, hosted by Rex", () => {
   })
 
   test("B4: a failing rex window new is an error with rex's message", () => {
-    rexFails("window", 1, "boom")
+    rexFails("window-new", 1, "boom")
     const r = orqNew()
     expect(r.code).not.toBe(0)
     expect(r.err.trim()).toBe("orq: cannot start T-0100: boom")
@@ -144,6 +130,26 @@ describe("the task session of orq new, hosted by Rex", () => {
     expect(r.code).toBe(0)
     expect(calls()).toContain(`new meals --cwd ${runDir}`)
     expect(calls().some((c) => c.startsWith("window new -s meals T-0100 "))).toBe(true)
+  })
+})
+
+describe("a listed Rex session", () => {
+  test("B6: the window opens in the listed session, addressed by its id", () => {
+    rexSessions(dir, { other: ["T-0100"], p: ["shell"] })
+    const r = orqNew()
+    expect(r.code).toBe(0)
+    expect(calls()[0]).toBe("ls --json")
+    expect(calls()[1]).toBe("window ls -s session:p --json")
+    expect(calls()[2]).toMatch(/^window new -s session:p T-0100 --cwd /)
+  })
+
+  test("B8: an unreadable rex window ls is an error, and no window opens", () => {
+    rexSessions(dir, { p: [] })
+    writeFileSync(join(dir, "windows-session_p.json"), "not json")
+    const r = orqNew()
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain("rex window ls -s session:p: its output cannot be read")
+    expect(calls().some((c) => c.startsWith("window new"))).toBe(false)
   })
 })
 
@@ -185,13 +191,35 @@ describe("orq clean with Rex", () => {
     return id
   }
 
-  test("B11: the task's Rex window is left open, and orq says so", async () => {
+  test("B11: orq clean closes the task's Rex window, in whichever session holds it", async () => {
     const id = await aDroppedTask()
-    writeFileSync(join(dir, "sessions.json"), JSON.stringify({ sessions: [{ label: "p", windows: [{ label: id }] }] }))
+    rexSessions(dir, { other: ["shell"], p: ["shell", id] })
     const r = orq(["clean", id], { ORQ_DATA: join(dir, "d") })
     expect(r.err).toBe("")
     expect(r.code).toBe(0)
-    expect(r.out).toContain("the Rex window is left open")
-    expect(calls()).toEqual(["ls --json"])
+    expect(r.out).toContain(`${id}: session ended`)
+    expect(calls()).toEqual([
+      "ls --json",
+      "window ls -s session:other --json",
+      "window ls -s session:p --json",
+      "window close -s session:p window:p-1",
+    ])
+  })
+
+  test("B12: orq clean with no Rex window for the task closes nothing", async () => {
+    const id = await aDroppedTask()
+    rexSessions(dir, { p: ["shell"] })
+    const r = orq(["clean", id], { ORQ_DATA: join(dir, "d") })
+    expect(r.code).toBe(0)
+    expect(r.out).toContain(`${id}: no session running`)
+    expect(calls().some((c) => c.startsWith("window close"))).toBe(false)
+  })
+
+  test("B13: a failing rex window close is an error with rex's message", async () => {
+    const id = await aDroppedTask()
+    rexSessions(dir, { p: [id] })
+    rexFails("window-close", 1, "nope")
+    const r = orq(["clean", id], { ORQ_DATA: join(dir, "d") })
+    expect(r.err).toContain(`cannot close the Rex window of ${id}: nope`)
   })
 })

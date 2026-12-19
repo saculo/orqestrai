@@ -131,8 +131,8 @@ terminal, with `--host rex`, or with `host = "rex"` as the fallback.
 
 `orq new` opens the task's session as a window labelled `T-NNNN` in the project's Rex
 session, not focused. If the Rex session does not exist, orq creates it. A window already
-open for the task is left alone. `orq resume` opens it again (a task made on Rex resumes on Rex). `orq clean` leaves the window
-open and says so: close it in Rex. If the Rex server is not reachable, orq stops, prints the
+open for the task is left alone (orq reads the windows with `rex window ls`). `orq resume` opens it again (a task made on Rex
+resumes on Rex). `orq clean` closes the task's window, in whichever Rex session holds it. If the Rex server is not reachable, orq stops, prints the
 command to run by hand, and keeps the task and its worktree. Without `rex` installed, orq
 prints the command too.
 
