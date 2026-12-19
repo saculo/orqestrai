@@ -105,7 +105,8 @@ const answer = (
     if (task === undefined) return yield* reply(NO_TASK)
     if (command.kind !== "text" || !onPull) return yield* reply(yield* statusLine(task))
     const sent = yield* orqRun(["send", task, `@${c.login} on ${item.html_url}: ${command.text}`])
-    yield* reply(sent.code === 0 ? `sent to ${task}'s session.` : failure(sent))
+    // the send has run, so the command is handled: a reply that fails is dropped, never retried (it would send again)
+    yield* reply(sent.code === 0 ? `sent to ${task}'s session.` : failure(sent)).pipe(Effect.catch(() => Effect.void))
   })
 
 /** Replies to the comment: in its thread when it is inline, else as an issue comment. */

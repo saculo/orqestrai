@@ -25,6 +25,8 @@ export type FakeRepo = {
   replies: { to: number; body: string }[]
   /** issue numbers whose GET answers 500 */
   broken: number[]
+  /** issue numbers whose reply (a comment POST) answers 500 */
+  brokenReplies: number[]
 }
 
 /** The claims of the JWT when its RS256 signature is good for `publicKey`, else undefined. */
@@ -49,6 +51,7 @@ export const startFakeGitHub = (publicKey: string, appId: number) => {
       reviewComments: [],
       replies: [],
       broken: [],
+      brokenReplies: [],
     })
   let lastId = 100
   /** A user's comment on issue or pull request `number`; GitHub's timestamps are whole seconds. */
@@ -129,6 +132,7 @@ export const startFakeGitHub = (publicKey: string, appId: number) => {
     const n = Number(/^issues\/(\d+)\/comments$/.exec(rest)?.[1])
     if (Number.isNaN(n)) return json({}, { status: 404 })
     if (req.method === "GET") return json((r.comments[n] ?? []).map((b) => ({ body: b })))
+    if (r.brokenReplies.includes(n)) return json({ message: "boom" }, { status: 500 })
     r.comments[n] = [...(r.comments[n] ?? []), (body as { body: string }).body]
     return json({ id: 1 }, { status: 201 })
   }

@@ -242,6 +242,19 @@ describe("orq watch: comment commands", () => {
     expect(botSaid()).toHaveLength(2)
   }, 60000)
 
+  test("a reply that fails after the send does not run the command again: the session gets one send", async () => {
+    aTaskWithPull(12)
+    repo().brokenReplies.push(12)
+    await watching()
+    say(12, "alice", "@orqestrai fix it")
+    await eventually(() => sends().length >= 1)
+    await eventually(() => github.calls.some((c) => c.method === "POST" && c.path === `/repos/${REPO}/issues/12/comments`))
+    await afterNextLook()
+    await afterNextLook()
+    await afterNextLook()
+    expect(sends()).toHaveLength(1)
+  }, 90000)
+
   test("B13: a restart neither repeats a handled command nor loses one written while watch was stopped; a first run skips old ones", async () => {
     const id = aTaskWithPull(12)
     github.say(REPO, { number: 12, login: "alice", body: "@orqestrai status", at: new Date(Date.now() - 3_600_000) })
